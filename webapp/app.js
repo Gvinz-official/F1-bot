@@ -16,7 +16,7 @@ const I18N = {
     season_over: "Season complete", season_over_sub: "The new calendar appears once the next season is announced.",
     weekend: "Weekend schedule", next: "Next", last_race: "Last race", all_results: "Full results",
     no_results: "No race results yet.",
-    quali: "Qualifying", quali_protocol: "Final classification", quali_pending: "Qualifying results are being processed and will appear here soon.",
+    quali: "Qualifying", quali_protocol: "Final classification", quali_pending: "Qualifying results are being processed and will appear here soon.", quali_no_times: "The data source hasn't published lap times yet. They will appear later.",
     quali_close: "{pole} takes pole, {p2} just {gap}s behind", quali_far: "{pole} takes pole, {gap}s clear of {p2}",
     drivers: "Drivers", teams: "Teams", wins: "Wins", points: "Points", position: "Position",
     seasons: "Seasons", titles: "Titles", best_finish: "Best finish", recent: "Recent seasons",
@@ -61,7 +61,7 @@ const I18N = {
     season_over: "Сезон завершён", season_over_sub: "Новый календарь появится, когда объявят следующий сезон.",
     weekend: "Расписание уикенда", next: "Дальше", last_race: "Последняя гонка", all_results: "Полные результаты",
     no_results: "Результатов гонок пока нет.",
-    quali: "Квалификация", quali_protocol: "Итоговый протокол", quali_pending: "Итоги квалификации обрабатываются и скоро появятся здесь.",
+    quali: "Квалификация", quali_protocol: "Итоговый протокол", quali_pending: "Итоги квалификации обрабатываются и скоро появятся здесь.", quali_no_times: "Источник данных пока не опубликовал времена кругов. Они появятся позже.",
     quali_close: "{pole} взял поул, {p2} всего в {gap} сек", quali_far: "{pole} взял поул, опередив {p2} на {gap} сек",
     drivers: "Пилоты", teams: "Команды", wins: "Победы", points: "Очки", position: "Позиция",
     seasons: "Сезонов", titles: "Титулов", best_finish: "Лучшее место", recent: "Последние сезоны",
@@ -307,7 +307,8 @@ function qualiBlock(q) {
   const rows = q.rows.map((r) => `<div class="row p${r.pos}"><span class="pos">${r.pos}</span><span class="bar" ${teamStyle(r.team_id)}></span>
     <span class="code">${esc(r.code)}</span><span class="who"><b>${esc(r.family)}</b></span><span class="when">${esc(r.text)}</span></div>`).join("");
   const s = q.summary;
-  const note = s ? `<p class="notice" style="margin:10px 0 0">💜 ${t(s.gap < 0.3 ? "quali_close" : "quali_far", { pole: esc(s.pole), p2: esc(s.p2), gap: s.gap.toFixed(3) })}</p>` : "";
+  const noTimes = q.has_times === false ? `<p class="notice" style="margin:10px 0 0">⏳ ${t("quali_no_times")}</p>` : "";
+  const note = noTimes || (s ? `<p class="notice" style="margin:10px 0 0">💜 ${t(s.gap < 0.3 ? "quali_close" : "quali_far", { pole: esc(s.pole), p2: esc(s.p2), gap: s.gap.toFixed(3) })}</p>` : "");
   return `<h2 class="h2">${t("quali")}: ${esc(q.race.name)}</h2><details class="race" ${q.weekend ? "open" : ""}>
     <summary><span class="who"><b>${t("quali_protocol")}</b></span></summary><div>${rows}</div></details>${note}`;
 }

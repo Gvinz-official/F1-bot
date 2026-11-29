@@ -111,7 +111,8 @@ class Notifier:
         if marker in self._seen:
             return
         data = await self.f1.get_qualifying_race(race["season"], race["round"])
-        if not data or not await self._first_time(marker):
+        # Рассылаем только когда есть времена: иначе придёт пустой протокол и второй раз уже не отправится
+        if not data or not quali.has_times(data["QualifyingResults"]) or not await self._first_time(marker):
             return
         name, results = data["raceName"], data["QualifyingResults"]
         await self._broadcast(lambda lang, tz: quali.build_text(lang, name, results))

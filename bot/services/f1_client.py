@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -12,8 +13,12 @@ from bot.config import (
     HTTP_RETRIES,
     HTTP_TIMEOUT,
 )
+from bot.services import quali
+from bot.services.openf1 import OpenF1Client
 from bot.utils.cache import cached
 from bot.utils.dates import parse_dt
+
+log = logging.getLogger(__name__)
 
 
 def _to_int(value, default=None):
@@ -24,11 +29,13 @@ def _to_int(value, default=None):
 
 
 class F1Client:
-    def __init__(self):
+    def __init__(self, openf1=None):
         self._client = httpx.AsyncClient(base_url=BASE, timeout=HTTP_TIMEOUT)
+        self._openf1 = openf1 or OpenF1Client()
 
     async def close(self):
         await self._client.aclose()
+        await self._openf1.close()
 
     async def _get(self, path):
         for attempt in range(HTTP_RETRIES):
@@ -84,7 +91,25 @@ class F1Client:
         """Гонка с итогами квалификации (Q1/Q2/Q3) или None, если их ещё нет."""
         data = await self._get(f"/{season}/{rnd}/qualifying.json")
         races = data["RaceTable"]["Races"]
-        return races[0] if races and races[0].get("QualifyingResults") else None
+        race = races[0] if races and races[0].get("QualifyingResults") else None
+        if race and not quali.has_times(race["QualifyingResults"]):
+            race = await self._with_backup_times(race, season, rnd)
+        return race
+
+    async def _with_backup_times(self, race, season, rnd):
+        """Jolpica иногда отдаёт только порядок финиша: времена берём из OpenF1."""
+        try:
+            sched = next((r for r in await self.get_schedule()
+                          if str(r["season"]) == str(season) and int(r["round"]) == int(rnd)), None)
+            q_dt = parse_dt(sched.get("Qualifying")) if sched else None
+            if q_dt is None:
+                return race
+            times = await self._openf1.qualifying_times(int(season), q_dt)
+            if times:
+                race = dict(race, QualifyingResults=quali.fill_times(race["QualifyingResults"], times))
+        except Exception as e:  # запасной источник не должен ломать основной
+            log.warning("OpenF1 недоступен: %s", e)
+        return race
 
     async def get_qualifying(self, season, rnd):
         race = await self.get_qualifying_race(season, rnd)

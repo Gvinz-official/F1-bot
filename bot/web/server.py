@@ -261,6 +261,7 @@ async def api_qualifying(request):
         "race": {"season": data["season"], "round": int(data["round"]), "name": data["raceName"], "date": data["date"]},
         "rows": quali.build_rows(results),
         "summary": quali.summary(results),
+        "has_times": quali.has_times(results),
         "weekend": bool(nxt and nxt["round"] == data["round"]),
     })
 

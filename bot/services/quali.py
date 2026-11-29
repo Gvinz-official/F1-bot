@@ -43,6 +43,36 @@ def parse_time(value):
         return None
 
 
+def has_times(results):
+    """True, если источник уже отдал хоть какие-то времена (Q1/Q2/Q3)."""
+    return any(r.get("Q1") or r.get("Q2") or r.get("Q3") for r in results)
+
+
+def fmt_seconds(sec):
+    """81.695 -> '1:21.695'."""
+    minutes, rest = divmod(round(sec * 1000), 60000)
+    return f"{minutes}:{rest / 1000:06.3f}" if minutes else f"{rest / 1000:.3f}"
+
+
+def fill_times(results, times):
+    """Копия итогов Jolpica с временами Q1/Q2/Q3 из запасного источника.
+    Порядок финиша не трогаем, подставляем времена только там, где их нет."""
+    out = []
+    for r in results:
+        r = dict(r)
+        if not (r.get("Q1") or r.get("Q2") or r.get("Q3")):
+            number = r.get("number") or r["Driver"].get("permanentNumber")
+            try:
+                found = times.get(int(number))
+            except (TypeError, ValueError):
+                found = None
+            if found:
+                for key, value in zip(("Q1", "Q2", "Q3"), found):
+                    r[key] = fmt_seconds(value) if value else ""
+        out.append(r)
+    return out
+
+
 def _sorted(results):
     rows = [r for r in results if str(r.get("position", "")).isdigit()]
     return sorted(rows, key=lambda r: int(r["position"]))
@@ -59,7 +89,7 @@ def build_rows(results):
         elif q3 and pole_time is not None and parse_time(q3) is not None:
             text, kind = f"+{parse_time(q3) - pole_time:.3f}", "gap"
         else:
-            text, kind = q3 or q2 or q1 or "—", "time"
+            text, kind = q3 or q2 or q1 or "", "time"
         d, c = r["Driver"], r["Constructor"]
         rows.append({
             "pos": int(r["position"]), "code": d.get("code") or d["familyName"][:3].upper(),
@@ -93,7 +123,10 @@ def build_text(lang, race_name, results):
     lines = [t(lang, "quali_title", race=html.escape(race_title(lang, race_name))), "",
              f'<b>{t(lang, "quali_protocol")}</b>']
     for r in build_rows(results):
-        lines.append(f'<code>{r["pos"]:02d}</code> {badge(r["team_id"])} <b>{html.escape(r["family"])}</b> · {r["text"]}')
+        tail = f' · {r["text"]}' if r["text"] else ""
+        lines.append(f'<code>{r["pos"]:02d}</code> {badge(r["team_id"])} <b>{html.escape(r["family"])}</b>{tail}')
+    if not has_times(results):
+        lines += ["", t(lang, "quali_no_times")]
     s = summary(results)
     if s:
         lines += ["", f'<b>{t(lang, "quali_main")}</b>', "💜 " + summary_text(lang, s)]

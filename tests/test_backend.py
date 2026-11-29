@@ -314,9 +314,17 @@ async def main():
     await n.tick(NOW + timedelta(minutes=45))
     assert len(sent) == before + 1 and "+300" in sent[-1][2], sent[-1]
     # итоги квалификации: после старта квалы + 30 минут, один раз, только подписчикам
-    f1b.quali["2026:2"] = dict(f1b.future, QualifyingResults=QUALI)
+    from bot.services import quali as qsvc
+    notimes = [qrow(i, i) for i in range(1, 5)]
+    assert not qsvc.has_times(notimes) and qsvc.has_times(QUALI)
+    txt = qsvc.build_text("ru", "Test GP", notimes)
+    assert "—" not in txt and "·" not in txt.split("Итоговый протокол")[1].split("⏳")[0] and "⏳" in txt, txt
+    f1b.quali["2026:2"] = dict(f1b.future, QualifyingResults=notimes)
     before = len(sent)
     q_dt = parse_dt(f1b.future["Qualifying"])
+    await n.tick(q_dt + timedelta(minutes=40))
+    assert len(sent) == before, "без времён рассылки быть не должно"
+    f1b.quali["2026:2"] = dict(f1b.future, QualifyingResults=QUALI)
     await n.tick(q_dt + timedelta(minutes=45))
     new = sent[before:]
     assert {u for u, _, _ in new} == {10, 11}, new
@@ -327,6 +335,67 @@ async def main():
     await n.tick(q_dt + timedelta(minutes=60))
     assert len(sent) == before + 2, "повторной рассылки быть не должно"
     print("notifier ok")
+
+    # --- совмещение Jolpica + OpenF1 (запасные времена квалификации) ---
+    import httpx
+    from bot.services.f1_client import F1Client
+    from bot.services.openf1 import OpenF1Client
+
+    q_dt = NOW - timedelta(hours=10)
+    calls = []
+
+    def of1_handler(request):
+        calls.append(request.url.path)
+        if request.url.path.endswith("/sessions"):
+            return httpx.Response(200, json=[
+                {"session_key": 99, "date_start": "2026-03-07T04:00:00+00:00"},
+                {"session_key": 111, "date_start": q_dt.isoformat()}])
+        assert request.url.params["session_key"] == "111"
+        return httpx.Response(200, json=[
+            {"driver_number": 1, "position": 1, "duration": [82.1, 81.8, 81.695]},
+            {"driver_number": 2, "position": 2, "duration": [82.2, 81.9, 81.823]},
+            {"driver_number": 4, "position": 4, "duration": [83.4, None, None]},
+            {"driver_number": 3, "position": 3, "duration": 90.0}])  # неожиданный формат пропускаем
+
+    of = OpenF1Client(transport=httpx.MockTransport(of1_handler))
+    times = await of.qualifying_times(2026, q_dt)
+    assert times == {1: [82.1, 81.8, 81.695], 2: [82.2, 81.9, 81.823], 4: [83.4, None, None]}, times
+    assert await of.qualifying_times(2026, q_dt + timedelta(days=3)) is None, "чужая сессия не подходит"
+    assert calls.count("/v1/sessions") == 1, "список сессий кешируется"
+    assert qsvc.fmt_seconds(81.695) == "1:21.695" and qsvc.fmt_seconds(59.9996) == "1:00.000"
+
+    # итоги Jolpica без времён + времена из OpenF1 -> протокол как обычно
+    filled = qsvc.fill_times([qrow(i, i) for i in range(1, 5)], times)
+    rows = qsvc.build_rows(filled)
+    assert [r["text"] for r in rows] == ["1:21.695", "+0.128", "", "1:23.400"], rows
+    assert qsvc.summary(filled)["gap"] == 0.128
+
+    # весь путь через F1Client: Jolpica отдал порядок без времён
+    sched_race = make_race(7, q_dt + timedelta(days=1))
+    sched_race["Qualifying"] = sess(q_dt)
+    plain = dict(sched_race, QualifyingResults=[qrow(i, i) for i in range(1, 5)])
+    sched_race8 = dict(sched_race, round="8")  # отдельный этап: кеш клиента общий между экземплярами
+
+    async def fake_get(path):
+        if path.startswith("/current.json"):
+            return {"RaceTable": {"Races": [sched_race, sched_race8]}}
+        return {"RaceTable": {"Races": [plain]}}
+
+    of2 = OpenF1Client(transport=httpx.MockTransport(of1_handler))
+    client2 = F1Client(openf1=of2)
+    client2._get = fake_get
+    merged = await client2.get_qualifying_race("2026", "7")
+    assert qsvc.has_times(merged["QualifyingResults"]) and merged["QualifyingResults"][0]["Q3"] == "1:21.695"
+
+    # OpenF1 лёг: бот остаётся на данных Jolpica, без исключений
+    def broken(request): return httpx.Response(503)
+    client3 = F1Client(openf1=OpenF1Client(transport=httpx.MockTransport(broken)))
+    client3._get = fake_get
+    kept = await client3.get_qualifying_race("2026", "8")
+    assert not qsvc.has_times(kept["QualifyingResults"]) and len(kept["QualifyingResults"]) == 4
+    for c in (of, of2, client2, client3):
+        await c.close()
+    print("openf1 ok")
     print("ALL OK")
 
 
