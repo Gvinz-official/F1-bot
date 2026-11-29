@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 from bot.config import DEFAULT_TIMEZONE
 from bot.i18n import t
+from bot.services import quali
 from bot.services.game import settle_pending
 from bot.utils.dates import format_dt, parse_dt, race_sessions
 
@@ -54,6 +55,7 @@ class Notifier:
     async def tick(self, now=None):
         now = now or datetime.now(timezone.utc)
         await self._reminders(now)
+        await self._quali_results(now)
         await self._settle(now)
         await self._results(now)
 
@@ -96,6 +98,23 @@ class Notifier:
             tz = user["tz"] or DEFAULT_TIMEZONE
             await self.send(user["id"], build(user["lang"], tz), user["lang"])
             await asyncio.sleep(0.05)  # ~20 сообщений в секунду, лимит Telegram — 30
+
+    # ---------- итоги квалификации ----------
+    async def _quali_results(self, now):
+        race = await self.f1.get_next_race()
+        if not race:
+            return
+        q_dt, race_dt = parse_dt(race.get("Qualifying")), parse_dt(race)
+        if q_dt is None or not (q_dt + timedelta(minutes=30) <= now < (race_dt or q_dt + timedelta(days=3))):
+            return
+        marker = f"{race['season']}:{race['round']}:quali_results"
+        if marker in self._seen:
+            return
+        data = await self.f1.get_qualifying_race(race["season"], race["round"])
+        if not data or not await self._first_time(marker):
+            return
+        name, results = data["raceName"], data["QualifyingResults"]
+        await self._broadcast(lambda lang, tz: quali.build_text(lang, name, results))
 
     # ---------- ставки ----------
     async def _settle(self, now):

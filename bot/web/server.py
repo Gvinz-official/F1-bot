@@ -18,7 +18,7 @@ from bot.config import (
     REACTION_DAILY_CAP,
     WEBAPP_DIR,
 )
-from bot.services import game
+from bot.services import game, quali
 from bot.services.models import norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
 from bot.web.auth import validate_init_data
@@ -250,6 +250,21 @@ async def api_last(request):
     })
 
 
+async def api_qualifying(request):
+    f1 = request.app[F1]
+    data = await f1.get_latest_qualifying()
+    if not data:
+        return ok({"race": None, "rows": [], "summary": None, "weekend": False})
+    nxt = await f1.get_next_race()
+    results = data["QualifyingResults"]
+    return ok({
+        "race": {"season": data["season"], "round": int(data["round"]), "name": data["raceName"], "date": data["date"]},
+        "rows": quali.build_rows(results),
+        "summary": quali.summary(results),
+        "weekend": bool(nxt and nxt["round"] == data["round"]),
+    })
+
+
 async def api_standings_drivers(request):
     return ok({"rows": await load_standings(request.app)})
 
@@ -413,6 +428,7 @@ def create_app(token, db, f1, bot_username=""):
     r.add_post("/api/daily", api_daily)
     r.add_get("/api/calendar", api_calendar)
     r.add_get("/api/last", api_last)
+    r.add_get("/api/qualifying", api_qualifying)
     r.add_get("/api/standings/drivers", api_standings_drivers)
     r.add_get("/api/standings/teams", api_standings_teams)
     r.add_get("/api/driver/{id}", api_driver)

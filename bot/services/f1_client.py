@@ -80,10 +80,27 @@ class F1Client:
         return races[0] if races else None
 
     @cached(ttl=CACHE_TTL_SHORT)
-    async def get_qualifying(self, season, rnd):
+    async def get_qualifying_race(self, season, rnd):
+        """Гонка с итогами квалификации (Q1/Q2/Q3) или None, если их ещё нет."""
         data = await self._get(f"/{season}/{rnd}/qualifying.json")
         races = data["RaceTable"]["Races"]
-        return races[0].get("QualifyingResults", []) if races else []
+        return races[0] if races and races[0].get("QualifyingResults") else None
+
+    async def get_qualifying(self, season, rnd):
+        race = await self.get_qualifying_race(season, rnd)
+        return race["QualifyingResults"] if race else []
+
+    async def get_latest_qualifying(self):
+        """Квалификация текущего уикенда, а если её ещё нет, то последней гонки."""
+        nxt = await self.get_next_race()
+        if nxt:
+            race = await self.get_qualifying_race(nxt["season"], nxt["round"])
+            if race:
+                return race
+        last = await self.get_last_results()
+        if last:
+            return await self.get_qualifying_race(last["season"], last["round"])
+        return None
 
     # ---------- зачёты ----------
     @cached(ttl=CACHE_TTL_SHORT)

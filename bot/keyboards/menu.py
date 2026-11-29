@@ -32,7 +32,7 @@ def app_markup(lang):
 def main_menu(lang):
     rows = [
         [_btn(lang, "btn_next", "next"), _btn(lang, "btn_results", "results")],
-        [_btn(lang, "btn_standings", "standings")],
+        [_btn(lang, "btn_quali", "quali"), _btn(lang, "btn_standings", "standings")],
     ]
     if config.WEBAPP_URL:
         rows.insert(0, [app_button(lang)])

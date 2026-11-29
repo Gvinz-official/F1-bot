@@ -16,6 +16,8 @@ const I18N = {
     season_over: "Season complete", season_over_sub: "The new calendar appears once the next season is announced.",
     weekend: "Weekend schedule", next: "Next", last_race: "Last race", all_results: "Full results",
     no_results: "No race results yet.",
+    quali: "Qualifying", quali_protocol: "Final classification", quali_pending: "Qualifying results are being processed and will appear here soon.",
+    quali_close: "{pole} takes pole, {p2} just {gap}s behind", quali_far: "{pole} takes pole, {gap}s clear of {p2}",
     drivers: "Drivers", teams: "Teams", wins: "Wins", points: "Points", position: "Position",
     seasons: "Seasons", titles: "Titles", best_finish: "Best finish", recent: "Recent seasons",
     no_standings: "Standings appear after the first race.",
@@ -59,6 +61,8 @@ const I18N = {
     season_over: "Сезон завершён", season_over_sub: "Новый календарь появится, когда объявят следующий сезон.",
     weekend: "Расписание уикенда", next: "Дальше", last_race: "Последняя гонка", all_results: "Полные результаты",
     no_results: "Результатов гонок пока нет.",
+    quali: "Квалификация", quali_protocol: "Итоговый протокол", quali_pending: "Итоги квалификации обрабатываются и скоро появятся здесь.",
+    quali_close: "{pole} взял поул, {p2} всего в {gap} сек", quali_far: "{pole} взял поул, опередив {p2} на {gap} сек",
     drivers: "Пилоты", teams: "Команды", wins: "Победы", points: "Очки", position: "Позиция",
     seasons: "Сезонов", titles: "Титулов", best_finish: "Лучшее место", recent: "Последние сезоны",
     no_standings: "Зачёт появится после первой гонки.",
@@ -119,7 +123,7 @@ const userTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().time
 const TEAM_COLORS = {
   red_bull: "#3671c6", ferrari: "#e8002d", mercedes: "#27f4d2", mclaren: "#ff8000",
   aston_martin: "#229971", alpine: "#0093cc", williams: "#64c4ff", rb: "#6692ff",
-  haas: "#b6babd", sauber: "#52e252", audi: "#f50537", cadillac: "#5A5D62",
+  haas: "#b6babd", sauber: "#52e252", audi: "#f50537", cadillac: "#a6a8aa",
 };
 function teamColor(id) {
   if (TEAM_COLORS[id]) return TEAM_COLORS[id];
@@ -298,8 +302,20 @@ function towerRowResult(r) {
     <span class="when">${esc(r.time)}</span></div>`;
 }
 
+function qualiBlock(q) {
+  if (!q || !q.race || !q.rows.length) return "";
+  const rows = q.rows.map((r) => `<div class="row p${r.pos}"><span class="pos">${r.pos}</span><span class="bar" ${teamStyle(r.team_id)}></span>
+    <span class="code">${esc(r.code)}</span><span class="who"><b>${esc(r.family)}</b></span><span class="when">${esc(r.text)}</span></div>`).join("");
+  const s = q.summary;
+  const note = s ? `<p class="notice" style="margin:10px 0 0">💜 ${t(s.gap < 0.3 ? "quali_close" : "quali_far", { pole: esc(s.pole), p2: esc(s.p2), gap: s.gap.toFixed(3) })}</p>` : "";
+  return `<h2 class="h2">${t("quali")}: ${esc(q.race.name)}</h2><details class="race" ${q.weekend ? "open" : ""}>
+    <summary><span class="who"><b>${t("quali_protocol")}</b></span></summary><div>${rows}</div></details>${note}`;
+}
+
 async function renderRace(rid) {
-  const [cal, last] = await Promise.all([cached("/api/calendar", 60000), cached("/api/last", 120000)]);
+  const [cal, last, quali] = await Promise.all([
+    cached("/api/calendar", 60000), cached("/api/last", 120000), cached("/api/qualifying", 120000).catch(() => null),
+  ]);
   const race = cal.races.find((r) => r.round === cal.next_round);
   const now = Date.now();
   let html = "";
@@ -329,6 +345,11 @@ async function renderRace(rid) {
   } else {
     html += `<section class="hero">${gantry(0)}<h1 class="title">${t("season_over")}</h1><p class="sub">${t("season_over_sub")}</p></section>`;
   }
+
+  // Итоги показываем только для текущего уикенда; если квалификация прошла, а данных ещё нет, говорим об этом
+  const qDone = race && race.sessions.some((s) => s.key === "quali" && new Date(s.at).getTime() < now);
+  if (quali && quali.weekend) html += qualiBlock(quali);
+  else if (qDone) html += `<p class="notice" style="margin-top:16px">⏱ ${t("quali_pending")}</p>`;
 
   if (last.race) {
     html += `<h2 class="h2">${t("last_race")}: ${esc(last.race.name)}</h2>

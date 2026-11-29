@@ -22,14 +22,14 @@ log = logging.getLogger(__name__)
 COMMANDS = {
     "en": [
         ("start", "Start the bot"), ("app", "Open the mini app"), ("menu", "Main menu"),
-        ("next", "Next Grand Prix"), ("results", "Latest results"),
+        ("next", "Next Grand Prix"), ("results", "Latest results"), ("quali", "Qualifying results"),
         ("standings", "Driver standings"), ("constructors", "Constructor standings"),
         ("driver", "Driver card"), ("lang", "Change language"),
         ("notify", "Reminders on/off"), ("help", "All commands"), ("about", "About"),
     ],
     "ru": [
         ("start", "Запустить бота"), ("app", "Открыть мини-приложение"), ("menu", "Главное меню"),
-        ("next", "Следующий Гран-при"), ("results", "Последние результаты"),
+        ("next", "Следующий Гран-при"), ("results", "Последние результаты"), ("quali", "Итоги квалификации"),
         ("standings", "Личный зачёт"), ("constructors", "Кубок конструкторов"),
         ("driver", "Карточка пилота"), ("lang", "Сменить язык"),
         ("notify", "Напоминания вкл/выкл"), ("help", "Все команды"), ("about", "О боте"),

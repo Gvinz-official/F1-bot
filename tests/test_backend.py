@@ -57,10 +57,22 @@ def result(i, pos, grid=None):
             "Constructor": {"constructorId": f"t{(i + 1) // 2}", "name": f"Team{(i + 1) // 2}"}}
 
 
+def qrow(i, pos, q1="", q2="", q3=""):
+    return {"position": str(pos), "number": str(i), "Driver": drv(i),
+            "Constructor": {"constructorId": f"t{(i + 1) // 2}", "name": f"Team{(i + 1) // 2}"},
+            "Q1": q1, "Q2": q2, "Q3": q3}
+
+
+QUALI = [qrow(1, 1, "1:22.1", "1:21.8", "1:21.695"), qrow(2, 2, "1:22.2", "1:21.9", "1:21.823"),
+         qrow(3, 3, "1:22.3", "1:22.0", "1:22.175"), qrow(4, 4, "1:22.4", "1:22.1", "1:22.245"),
+         qrow(5, 5, "1:22.9", "1:22.5", ""), qrow(6, 6, "1:23.4", "", "")]
+
+
 class FakeF1:
     def __init__(self):
         self.past = make_race(1, NOW - timedelta(days=7))
         self.future = make_race(2, NOW + timedelta(days=7))
+        self.quali = {"2026:1": dict(self.past, QualifyingResults=QUALI)}
 
     async def get_schedule(self): return [self.past, self.future]
     async def get_next_race(self): return self.future
@@ -81,6 +93,10 @@ class FakeF1:
         return r if str(rnd) == "1" else None
     async def get_qualifying(self, season, rnd):
         return [{"position": "1", "Driver": drv(4)}]
+    async def get_qualifying_race(self, season, rnd):
+        return self.quali.get(f"{season}:{rnd}")
+    async def get_latest_qualifying(self):
+        return self.quali.get("2026:2") or self.quali.get("2026:1")
     async def get_driver_career(self, driver_id):
         return {"seasons": 3, "titles": 1, "wins": 5, "points": 300, "best": 1, "first": "2024", "history": []}
     async def get_constructor_career(self, cid):
@@ -148,6 +164,11 @@ async def main():
         dr = await (await client.get("/api/driver/d3", headers=hdr(1))).json()
         assert dr["current"]["name"] == "Name Fam3" and dr["career"]["wins"] == 5
         assert (await client.get("/api/driver/BAD!ID", headers=hdr(1))).status in (400, 404)
+        qa = await (await client.get("/api/qualifying", headers=hdr(1))).json()
+        assert [r["text"] for r in qa["rows"][:3]] == ["1:21.695", "+0.128", "+0.480"], qa["rows"][:3]
+        assert qa["rows"][4]["text"] == "1:22.5" and qa["rows"][5]["text"] == "1:23.4"
+        assert qa["summary"] == {"pole": "Fam1", "p2": "Fam2", "gap": 0.128} and qa["weekend"] is False
+        assert qa["race"]["round"] == 1
         print("data ok")
 
         # --- рынки и ставки ---
@@ -292,6 +313,19 @@ async def main():
     before = len(sent)
     await n.tick(NOW + timedelta(minutes=45))
     assert len(sent) == before + 1 and "+300" in sent[-1][2], sent[-1]
+    # итоги квалификации: после старта квалы + 30 минут, один раз, только подписчикам
+    f1b.quali["2026:2"] = dict(f1b.future, QualifyingResults=QUALI)
+    before = len(sent)
+    q_dt = parse_dt(f1b.future["Qualifying"])
+    await n.tick(q_dt + timedelta(minutes=45))
+    new = sent[before:]
+    assert {u for u, _, _ in new} == {10, 11}, new
+    ru = next(x for u, _, x in new if u == 10)
+    en = next(x for u, _, x in new if u == 11)
+    assert "Итоги: Квалификация" in ru and "всего в 0.128 сек" in ru and "<code>01</code>" in ru and "Итоговый протокол" in ru
+    assert "Results: Qualifying" in en and "just 0.128s behind" in en and "+0.480" in en
+    await n.tick(q_dt + timedelta(minutes=60))
+    assert len(sent) == before + 2, "повторной рассылки быть не должно"
     print("notifier ok")
     print("ALL OK")
 

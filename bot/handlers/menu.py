@@ -3,7 +3,12 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
 from bot.handlers.races import build_next_text
-from bot.handlers.stats import build_constructors_text, build_results_text, build_standings_text
+from bot.handlers.stats import (
+    build_constructors_text,
+    build_quali_message,
+    build_results_text,
+    build_standings_text,
+)
 from bot.i18n import t
 from bot.keyboards.menu import MenuCallback, back_menu, main_menu, standings_menu
 from bot.services.f1_client import F1Client
@@ -33,6 +38,12 @@ async def next_callback(callback: CallbackQuery, f1: F1Client, lang: str, tz: st
 @router.callback_query(MenuCallback.filter(F.action == "results"))
 async def results_callback(callback: CallbackQuery, f1: F1Client, lang: str):
     await edit_or_ignore(callback, await build_results_text(f1, lang), reply_markup=back_menu(lang))
+    await callback.answer()
+
+
+@router.callback_query(MenuCallback.filter(F.action == "quali"))
+async def quali_callback(callback: CallbackQuery, f1: F1Client, lang: str):
+    await edit_or_ignore(callback, await build_quali_message(f1, lang), reply_markup=back_menu(lang))
     await callback.answer()
 
 

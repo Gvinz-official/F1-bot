@@ -32,6 +32,7 @@ TEXTS = {
             "🏆 <b>TRACK THE ACTION</b>\n\n"
             "🗓 /next — Next Grand Prix schedule\n"
             "🏁 /results — Latest race results\n"
+            "⏱ /quali — Qualifying results\n"
             "🏎️ /standings — Driver standings\n"
             "🏗 /constructors — Constructor standings\n"
             "👤 /driver &lt;surname&gt; — Driver card, e.g. /driver norris\n\n"
@@ -55,6 +56,13 @@ TEXTS = {
         "btn_drivers": "🏎 Drivers",
         "btn_constructors": "🏗 Constructors",
         "btn_back": "⬅ Back",
+        "btn_quali": "⏱ Qualifying",
+        "quali_title": "🏁 <b>Results: Qualifying</b> · {race}",
+        "quali_protocol": "Final classification",
+        "quali_main": "Key points",
+        "quali_close": "{pole} takes pole, {p2} just {gap}s behind",
+        "quali_far": "{pole} takes pole, {gap}s clear of {p2}",
+        "quali_empty": "⏱ No qualifying results yet!",
         "btn_app": "🎮 Open app",
         "standings_choose": "⚡ Choose category:",
         "drivers_title": "🏎 <b>Drivers standings</b>",
@@ -133,6 +141,7 @@ TEXTS = {
             "🏆 <b>СЛЕДИТЕ ЗА ГОНКАМИ</b>\n\n"
             "🗓 /next — Расписание следующего Гран-при\n"
             "🏁 /results — Результаты последней гонки\n"
+            "⏱ /quali — Итоги квалификации\n"
             "🏎️ /standings — Личный зачёт\n"
             "🏗 /constructors — Кубок конструкторов\n"
             "👤 /driver &lt;фамилия&gt; — Карточка пилота, например /driver norris\n\n"
@@ -156,6 +165,13 @@ TEXTS = {
         "btn_drivers": "🏎 Пилоты",
         "btn_constructors": "🏗 Команды",
         "btn_back": "⬅ Назад",
+        "btn_quali": "⏱ Квалификация",
+        "quali_title": "🏁 <b>Итоги: Квалификация</b> · {race}",
+        "quali_protocol": "Итоговый протокол",
+        "quali_main": "Главное",
+        "quali_close": "{pole} взял поул, {p2} всего в {gap} сек",
+        "quali_far": "{pole} взял поул, опередив {p2} на {gap} сек",
+        "quali_empty": "⏱ Результатов квалификации пока нет!",
         "btn_app": "🎮 Открыть приложение",
         "standings_choose": "⚡ Выберите категорию:",
         "drivers_title": "🏎 <b>Личный зачёт</b>",

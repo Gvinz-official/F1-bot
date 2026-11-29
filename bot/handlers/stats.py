@@ -6,6 +6,7 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
 from bot.i18n import DIVIDER, t
+from bot.services import quali
 from bot.services.f1_client import F1Client
 
 router = Router()
@@ -85,6 +86,18 @@ async def driver_command(message: Message, command: CommandObject, f1: F1Client,
         await message.answer(t(lang, "driver_too_long"))
         return
     await message.answer(await build_driver_text(f1, query, lang))
+
+
+async def build_quali_message(f1: F1Client, lang):
+    race = await f1.get_latest_qualifying()
+    if race is None:
+        return t(lang, "quali_empty")
+    return quali.build_text(lang, race["raceName"], race["QualifyingResults"])
+
+
+@router.message(Command("quali", "qualifying"))
+async def quali_command(message: Message, f1: F1Client, lang: str):
+    await message.answer(await build_quali_message(f1, lang))
 
 
 @router.message(Command("results"))
