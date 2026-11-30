@@ -2,7 +2,7 @@ import asyncio
 import logging
 
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import CallbackQuery
+from aiogram.types import BufferedInputFile, CallbackQuery
 
 log = logging.getLogger(__name__)
 
@@ -15,10 +15,19 @@ async def edit_or_ignore(callback: CallbackQuery, text, reply_markup=None):
             raise
 
 
-async def safe_send(bot, db, chat_id, text, reply_markup=None):
-    """Отправка без падений: заблокировавших бота отключаем от рассылки."""
+async def safe_send(bot, db, chat_id, text, reply_markup=None, photo=None, caption=None):
+    """Отправка без падений: заблокировавших бота отключаем от рассылки.
+    Если есть картинка, шлём её; не приняли картинку, отправляем обычный текст."""
     for attempt in range(2):
         try:
+            if photo:
+                try:
+                    await bot.send_photo(
+                        chat_id, BufferedInputFile(photo, "quali.png"), caption=caption, reply_markup=reply_markup
+                    )
+                    return True
+                except TelegramBadRequest as e:
+                    log.warning("Картинку не приняли (%s), шлём текстом", e)
             await bot.send_message(chat_id, text, reply_markup=reply_markup)
             return True
         except TelegramForbiddenError:

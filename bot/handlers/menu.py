@@ -5,7 +5,7 @@ from aiogram.types import CallbackQuery, Message
 from bot.handlers.races import build_next_text
 from bot.handlers.stats import (
     build_constructors_text,
-    build_quali_message,
+    send_quali,
     build_results_text,
     build_standings_text,
 )
@@ -43,7 +43,7 @@ async def results_callback(callback: CallbackQuery, f1: F1Client, lang: str):
 
 @router.callback_query(MenuCallback.filter(F.action == "quali"))
 async def quali_callback(callback: CallbackQuery, f1: F1Client, lang: str):
-    await edit_or_ignore(callback, await build_quali_message(f1, lang), reply_markup=back_menu(lang))
+    await send_quali(callback.message, f1, lang)  # новое сообщение: фото нельзя подменить правкой текста
     await callback.answer()
 
 

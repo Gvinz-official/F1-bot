@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 from bot.config import DEFAULT_TIMEZONE
 from bot.i18n import t
-from bot.services import quali
+from bot.services import card, quali
 from bot.services.game import settle_pending
 from bot.utils.dates import format_dt, parse_dt, race_sessions
 
@@ -93,10 +93,12 @@ class Notifier:
             return t(lang, "notif_live", **fields)
         return build
 
-    async def _broadcast(self, build):
+    async def _broadcast(self, build, extra=None):
+        """extra(lang) -> дополнительные параметры отправки (например, картинка)."""
         for user in await self.db.notify_users():
             tz = user["tz"] or DEFAULT_TIMEZONE
-            await self.send(user["id"], build(user["lang"], tz), user["lang"])
+            more = extra(user["lang"]) if extra else {}
+            await self.send(user["id"], build(user["lang"], tz), user["lang"], **more)
             await asyncio.sleep(0.05)  # ~20 сообщений в секунду, лимит Telegram — 30
 
     # ---------- итоги квалификации ----------
@@ -115,7 +117,12 @@ class Notifier:
         if not data or not quali.has_times(data["QualifyingResults"]) or not await self._first_time(marker):
             return
         name, results = data["raceName"], data["QualifyingResults"]
-        await self._broadcast(lambda lang, tz: quali.build_text(lang, name, results))
+        # картинка для каждого языка рисуется один раз; при сбое останется обычный текст
+        cards = {lang: await asyncio.to_thread(card.render_safe, lang, name, results) for lang in ("en", "ru")}
+        await self._broadcast(
+            lambda lang, tz: quali.build_text(lang, name, results),
+            lambda lang: {"photo": cards.get(lang), "caption": quali.caption(lang, name, results)},
+        )
 
     # ---------- ставки ----------
     async def _settle(self, now):

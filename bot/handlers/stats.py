@@ -1,14 +1,17 @@
 import asyncio
 import html
+import logging
 
 from aiogram import Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import BufferedInputFile, Message
 
 from bot.i18n import DIVIDER, t
-from bot.services import quali
+from bot.services import card, quali
 from bot.services.f1_client import F1Client
 
+log = logging.getLogger(__name__)
 router = Router()
 
 
@@ -88,16 +91,26 @@ async def driver_command(message: Message, command: CommandObject, f1: F1Client,
     await message.answer(await build_driver_text(f1, query, lang))
 
 
-async def build_quali_message(f1: F1Client, lang):
+async def send_quali(message: Message, f1: F1Client, lang):
+    """Итоги квалификации: картинкой-карточкой, а если не вышло, обычным текстом."""
     race = await f1.get_latest_qualifying()
     if race is None:
-        return t(lang, "quali_empty")
-    return quali.build_text(lang, race["raceName"], race["QualifyingResults"])
+        await message.answer(t(lang, "quali_empty"))
+        return
+    name, results = race["raceName"], race["QualifyingResults"]
+    png = await asyncio.to_thread(card.render_safe, lang, name, results)
+    if png:
+        try:
+            await message.answer_photo(BufferedInputFile(png, "quali.png"), caption=quali.caption(lang, name, results))
+            return
+        except TelegramAPIError as e:
+            log.warning("Картинку не приняли (%s), шлём текстом", e)
+    await message.answer(quali.build_text(lang, name, results))
 
 
 @router.message(Command("quali", "qualifying"))
 async def quali_command(message: Message, f1: F1Client, lang: str):
-    await message.answer(await build_quali_message(f1, lang))
+    await send_quali(message, f1, lang)
 
 
 @router.message(Command("results"))

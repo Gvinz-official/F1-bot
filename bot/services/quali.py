@@ -95,6 +95,7 @@ def build_rows(results):
             "pos": int(r["position"]), "code": d.get("code") or d["familyName"][:3].upper(),
             "name": f'{d["givenName"]} {d["familyName"]}', "family": d["familyName"],
             "team": c["name"], "team_id": c["constructorId"], "text": text, "kind": kind,
+            "seg": "Q3" if q3 else ("Q2" if q2 else "Q1"),
         })
     return rows
 
@@ -117,6 +118,23 @@ def race_title(lang, name):
 def summary_text(lang, s):
     key = "quali_close" if s["gap"] < 0.3 else "quali_far"
     return t(lang, key, pole=html.escape(s["pole"]), p2=html.escape(s["p2"]), gap=f'{s["gap"]:.3f}')
+
+
+def summary_plain(lang, s):
+    """Фраза «Главное» без HTML-экранирования (для картинки)."""
+    key = "quali_close" if s["gap"] < 0.3 else "quali_far"
+    return t(lang, key, pole=s["pole"], p2=s["p2"], gap=f'{s["gap"]:.3f}')
+
+
+def caption(lang, race_name, results):
+    """Короткая подпись под картинкой (лимит Telegram: 1024 символа)."""
+    out = t(lang, "quali_title", race=html.escape(race_title(lang, race_name)))
+    s = summary(results)
+    if s:
+        out += "\n\n💜 " + summary_text(lang, s)
+    elif not has_times(results):
+        out += "\n\n" + t(lang, "quali_no_times")
+    return out
 
 
 def build_text(lang, race_name, results):

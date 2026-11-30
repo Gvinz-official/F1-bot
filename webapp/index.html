@@ -2,15 +2,25 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>F1</title>
-<link rel="stylesheet" href="/static/style.css">
+<meta name="theme-color" content="#101214">
+<title>F1 Race Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/css/variables.css">
+<link rel="stylesheet" href="/static/css/global.css">
+<link rel="stylesheet" href="/static/css/components.css">
+<link rel="stylesheet" href="/static/css/pages.css">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-<main id="view" aria-live="polite"></main>
-
+<div id="app">
+  <header id="topbar"></header>
+  <div id="banner"></div>
+  <main id="view" aria-live="polite"></main>
+</div>
 <nav id="tabbar" aria-label="Sections"></nav>
 
 <div id="sheet" class="sheet" hidden>
@@ -22,6 +32,20 @@
 </div>
 
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="/static/app.js"></script>
+
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/icons.js"></script>
+<script src="/static/js/core.js"></script>
+<script src="/static/js/components.js"></script>
+<script src="/static/js/router.js"></script>
+<script src="/static/js/pages/favorites.js"></script>
+<script src="/static/js/pages/home.js"></script>
+<script src="/static/js/pages/live.js"></script>
+<script src="/static/js/pages/calendar.js"></script>
+<script src="/static/js/pages/results.js"></script>
+<script src="/static/js/pages/drivers.js"></script>
+<script src="/static/js/pages/profile.js"></script>
+<script src="/static/js/pages/games.js"></script>
+<script src="/static/js/main.js"></script>
 </body>
 </html>

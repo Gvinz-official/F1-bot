@@ -97,6 +97,8 @@ class FakeF1:
         return self.quali.get(f"{season}:{rnd}")
     async def get_latest_qualifying(self):
         return self.quali.get("2026:2") or self.quali.get("2026:1")
+    async def get_driver_season_stats(self, driver_id):
+        return {"podiums": 3, "poles": 1}
     async def get_driver_career(self, driver_id):
         return {"seasons": 3, "titles": 1, "wins": 5, "points": 300, "best": 1, "first": "2024", "history": []}
     async def get_constructor_career(self, cid):
@@ -148,6 +150,19 @@ async def main():
         d1 = await (await client.post("/api/daily", headers=hdr(1))).json()
         assert d1["bonus"] == 200 and d1["streak"] == 1 and d1["coins"] == 1200
         assert (await client.post("/api/daily", headers=hdr(1))).status == 409
+        # любимые пилот и команда
+        assert (await client.post("/api/settings", json={"fav_driver": "d3", "fav_team": "t2"}, headers=hdr(1))).status == 200
+        me = await (await client.get("/api/me", headers=hdr(1))).json()
+        assert me["fav_driver"] == "d3" and me["fav_team"] == "t2"
+        fav = await (await client.get("/api/favorite", headers=hdr(1))).json()
+        assert fav["driver"]["id"] == "d3" and fav["driver"]["podiums"] == 3 and fav["driver"]["poles"] == 1
+        assert fav["driver"]["last"]["pos"] == 3 and fav["team"]["id"] == "t2" and fav["team"]["points"] == 50
+        assert (await client.post("/api/settings", json={"fav_driver": "BAD ID!"}, headers=hdr(1))).status == 400
+        assert (await client.post("/api/settings", json={"fav_team": 5}, headers=hdr(1))).status == 400
+        await client.post("/api/settings", json={"fav_driver": ""}, headers=hdr(1))
+        fav = await (await client.get("/api/favorite", headers=hdr(1))).json()
+        assert fav["driver"] is None and fav["team"]["id"] == "t2"
+        await client.post("/api/settings", json={"fav_team": None}, headers=hdr(1))
         print("profile ok")
 
         # --- данные ---
@@ -282,8 +297,12 @@ async def main():
     # --- уведомления ---
     sent = []
 
-    async def send(uid, text, lang):
+    photos = {}
+
+    async def send(uid, text, lang, photo=None, caption=None):
         sent.append((uid, lang, text))
+        if photo:
+            photos[uid] = (photo, caption)
 
     db2 = Database(":memory:")
     await db2.upsert_user(10, "Ru", None, "ru")
@@ -332,6 +351,9 @@ async def main():
     en = next(x for u, _, x in new if u == 11)
     assert "Итоги: Квалификация" in ru and "всего в 0.128 сек" in ru and "<code>01</code>" in ru and "Итоговый протокол" in ru
     assert "Results: Qualifying" in en and "just 0.128s behind" in en and "+0.480" in en
+    png10, cap10 = photos[10]
+    assert png10[:8] == b"\x89PNG\r\n\x1a\n" and "всего в 0.128 сек" in cap10 and len(cap10) < 1024
+    assert photos[11][0][:8] == b"\x89PNG\r\n\x1a\n" and "just 0.128s behind" in photos[11][1]
     await n.tick(q_dt + timedelta(minutes=60))
     assert len(sent) == before + 2, "повторной рассылки быть не должно"
     print("notifier ok")
@@ -396,6 +418,46 @@ async def main():
     for c in (of, of2, client2, client3):
         await c.close()
     print("openf1 ok")
+
+    # карточка-картинка: все 22 пилота, длинные фамилии, без времён, английский язык
+    import io
+    from PIL import Image
+    from bot.services import card
+    big = []
+    for i in range(1, 23):
+        q3 = f"1:21.{600 + i * 40}" if i <= 10 else ""
+        q2 = f"1:22.{100 + i * 20}" if 10 < i <= 16 else ""
+        q1 = f"1:23.{200 + i * 30}" if i > 16 else ""
+        big.append(qrow(i, i, q1, q2, q3))
+    big[4]["Driver"] = dict(drv(5), familyName="Hülkenberg-Montoya-Wolfschmidt")
+    png = card.render_quali_card("ru", "Qatar Grand Prix", big)
+    im = Image.open(io.BytesIO(png))
+    assert im.size[0] == 800 and 1000 < im.size[1] <= 1400, im.size
+    assert Image.open(io.BytesIO(card.render_quali_card("en", "Test GP", notimes))).size[0] == 800
+    assert card.render_safe("ru", "x", [{"position": "1"}]) is None, "сбой рисования не должен падать"
+    open("/tmp/card_test.png", "wb").write(png)
+    print("card ok")
+
+    # миграция: база первой версии без колонок любимых пилота и команды
+    import os, sqlite3, tempfile
+    path = os.path.join(tempfile.mkdtemp(), "old.sqlite3")
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', username TEXT, lang TEXT NOT NULL DEFAULT 'en', "
+                "tz TEXT, notify INTEGER NOT NULL DEFAULT 1, coins INTEGER NOT NULL DEFAULT 1000, last_daily TEXT, "
+                "streak INTEGER NOT NULL DEFAULT 0, best_reaction INTEGER, created_at TEXT NOT NULL)")
+    old.execute("INSERT INTO users(id,name,created_at) VALUES(7,'Old','2026-01-01T00:00:00Z')")
+    old.commit(); old.close()
+    migrated = Database(path)
+    assert (await migrated.get_user(7))["fav_driver"] is None
+    await migrated.set_favorite(7, "fav_driver", "norris")
+    assert (await migrated.get_user(7))["fav_driver"] == "norris"
+    try:
+        await migrated.set_favorite(7, "coins", "1")
+        raise AssertionError("произвольные поля менять нельзя")
+    except ValueError:
+        pass
+    Database(path)  # повторное открытие не падает на уже добавленных колонках
+    print("migration ok")
     print("ALL OK")
 
 

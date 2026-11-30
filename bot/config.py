@@ -29,6 +29,8 @@ CACHE_TTL_LONG = 3600
 CACHE_TTL_SHORT = 300
 
 BASE = "https://api.jolpi.ca/ergast/f1"
+# Необязательно: токен платного доступа к OpenF1 (живые данные во время сессий)
+OPENF1_TOKEN = (os.getenv("OPENF1_TOKEN") or "").strip()
 
 DEFAULT_TIMEZONE = "Asia/Tashkent"
 DEFAULT_LANG = "en"

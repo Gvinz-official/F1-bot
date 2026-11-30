@@ -127,6 +127,32 @@ class F1Client:
             return await self.get_qualifying_race(last["season"], last["round"])
         return None
 
+    @cached(ttl=CACHE_TTL_LONG)
+    async def get_season_rounds(self, season):
+        data = await self._get(f"/{season}.json?limit=40")
+        return data["RaceTable"]["Races"]
+
+    @cached(ttl=CACHE_TTL_SHORT)
+    async def get_results_any(self, season, rnd):
+        """Итоги гонки любого сезона (limit с запасом для старых лет)."""
+        data = await self._get(f"/{season}/{rnd}/results.json?limit=100")
+        races = data["RaceTable"]["Races"]
+        return races[0] if races else None
+
+    @cached(ttl=CACHE_TTL_SHORT)
+    async def get_sprint_results(self, season, rnd):
+        data = await self._get(f"/{season}/{rnd}/sprint.json?limit=100")
+        races = data["RaceTable"]["Races"]
+        return races[0] if races and races[0].get("SprintResults") else None
+
+    # ---------- OpenF1: живые данные и фото ----------
+    @cached(ttl=5)
+    async def get_live(self):
+        return await self._openf1.live_snapshot()
+
+    async def get_photos(self):
+        return await self._openf1.photos()
+
     # ---------- зачёты ----------
     @cached(ttl=CACHE_TTL_SHORT)
     async def get_standings(self):
@@ -149,6 +175,21 @@ class F1Client:
         """Список пилотов сезона — запасной вариант, пока нет зачёта."""
         data = await self._get("/current/drivers.json?limit=60")
         return data["DriverTable"]["Drivers"]
+
+    @cached(ttl=CACHE_TTL_SHORT)
+    async def get_driver_season_stats(self, driver_id):
+        """Подиумы и поулы пилота в текущем сезоне."""
+        res = await self._get(f"/current/drivers/{driver_id}/results.json?limit=40")
+        podiums = sum(
+            1 for race in res["RaceTable"]["Races"] for r in race.get("Results", [])
+            if str(r.get("position")) in ("1", "2", "3")
+        )
+        qual = await self._get(f"/current/drivers/{driver_id}/qualifying.json?limit=40")
+        poles = sum(
+            1 for race in qual["RaceTable"]["Races"] for q in race.get("QualifyingResults", [])
+            if str(q.get("position")) == "1"
+        )
+        return {"podiums": podiums, "poles": poles}
 
     # ---------- карьера ----------
     @cached(ttl=CACHE_TTL_DAY)
@@ -189,6 +230,38 @@ class F1Client:
                 "team": row.get("Constructor", {}).get("name", ""),
             })
         return _summarize(history)
+
+
+_TOTALS = {}  # driver_id -> (когда истекает, итоги); ошибки не кэшируем
+
+
+async def _total(client, path):
+    data = await client._get(path)
+    return _to_int(data.get("total"))
+
+
+async def _driver_totals(self, driver_id):
+    """Подиумы и поулы пилота за карьеру: берём поле total из ответов Jolpica (limit=1)."""
+    hit = _TOTALS.get(driver_id)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    out = {"podiums": None, "poles": None}
+    try:
+        counts = [await _total(self, f"/drivers/{driver_id}/results/{p}.json?limit=1") for p in (1, 2, 3)]
+        if None not in counts:
+            out["podiums"] = sum(counts)
+    except httpx.HTTPError as e:
+        log.warning("подиумы %s: %s", driver_id, e)
+    try:
+        out["poles"] = await _total(self, f"/drivers/{driver_id}/qualifying/1.json?limit=1")
+    except httpx.HTTPError as e:
+        log.warning("поулы %s: %s", driver_id, e)
+    if None not in out.values():
+        _TOTALS[driver_id] = (time.monotonic() + CACHE_TTL_DAY, out)
+    return out
+
+
+F1Client.get_driver_totals = _driver_totals
 
 
 def _summarize(history):

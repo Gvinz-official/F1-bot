@@ -25,6 +25,8 @@ SCHEMA = [
         last_daily TEXT,
         streak INTEGER NOT NULL DEFAULT 0,
         best_reaction INTEGER,
+        fav_driver TEXT,
+        fav_team TEXT,
         created_at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS friends(
         a BIGINT NOT NULL, b BIGINT NOT NULL, PRIMARY KEY(a, b))""",
@@ -51,6 +53,7 @@ SCHEMA = [
         PRIMARY KEY(user_id, day))""",
 ]
 
+MIGRATE_COLUMNS = ("fav_driver", "fav_team")  # колонки, добавленные после первого релиза
 RU_LIKE = {"ru", "uk", "be", "uz", "kk", "ky", "tg", "hy", "az"}
 
 
@@ -99,6 +102,10 @@ class _Sqlite:
         self.conn.execute("PRAGMA journal_mode=WAL")
         for stmt in SCHEMA:
             self.conn.execute(stmt.replace("{BIGID}", "INTEGER PRIMARY KEY AUTOINCREMENT"))
+        have = {row[1] for row in self.conn.execute("PRAGMA table_info(users)")}
+        for col in MIGRATE_COLUMNS:
+            if col not in have:
+                self.conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
         self.conn.commit()
 
     @contextmanager
@@ -127,6 +134,8 @@ class _Postgres:
         with self.tx() as c:
             for stmt in SCHEMA:
                 c.run(stmt.replace("{BIGID}", "BIGSERIAL PRIMARY KEY"))
+            for col in MIGRATE_COLUMNS:
+                c.run(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col} TEXT")
 
     @contextmanager
     def tx(self):
@@ -177,6 +186,12 @@ class _Store:
     def set_tz(self, user_id, tz):
         with self._db.tx() as c:
             c.run("UPDATE users SET tz=? WHERE id=?", (tz, user_id))
+
+    def set_favorite(self, user_id, field, value):
+        if field not in MIGRATE_COLUMNS:
+            raise ValueError(field)
+        with self._db.tx() as c:
+            c.run(f"UPDATE users SET {field}=? WHERE id=?", (value or None, user_id))
 
     def set_notify(self, user_id, value):
         with self._db.tx() as c:

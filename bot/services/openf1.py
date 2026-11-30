@@ -3,13 +3,19 @@
 Используется только для времён квалификации, когда Jolpica отдал порядок финиша,
 а времена Q1/Q2/Q3 ещё нет. Любая ошибка здесь не должна ломать бота.
 """
+import asyncio
 import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 
+from bot.config import OPENF1_TOKEN
+from bot.services import live
+
 BASE = "https://api.openf1.org/v1"
 SESSIONS_TTL = 3600
+PHOTOS_TTL = 6 * 3600
+LIVE_SESSIONS_TTL = 60
 MATCH_WINDOW = timedelta(hours=12)
 
 
@@ -23,8 +29,11 @@ def _parse_iso(value):
 
 class OpenF1Client:
     def __init__(self, transport=None):
-        self._client = httpx.AsyncClient(base_url=BASE, timeout=10, transport=transport)
+        headers = {"Authorization": f"Bearer {OPENF1_TOKEN}"} if OPENF1_TOKEN else {}
+        self._client = httpx.AsyncClient(base_url=BASE, timeout=10, transport=transport, headers=headers)
         self._sessions = {}  # год -> (когда истекает, список сессий)
+        self._all_sessions = {}  # год -> (когда истекает, все сессии года)
+        self._photos = (0.0, {})
 
     async def close(self):
         await self._client.aclose()
@@ -65,3 +74,47 @@ class OpenF1Client:
             if any(times):
                 out[number] = times
         return out or None
+
+    async def photos(self):
+        """{код пилота: ссылка на фото}. Любая ошибка даёт пустой словарь."""
+        exp, cached = self._photos
+        if exp > time.monotonic():
+            return cached
+        rows = await self._get_list("/drivers", {"session_key": "latest"})
+        out = {r["name_acronym"]: r["headshot_url"] for r in rows
+               if r.get("name_acronym") and r.get("headshot_url")}
+        self._photos = (time.monotonic() + PHOTOS_TTL, out)
+        return out
+
+    async def _year_sessions(self, year):
+        hit = self._all_sessions.get(year)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+        sessions = await self._get_list("/sessions", {"year": year})
+        self._all_sessions[year] = (time.monotonic() + LIVE_SESSIONS_TTL, sessions)
+        return sessions
+
+    async def live_snapshot(self):
+        """Снимок хронометража идущей или последней сессии. None, если сессий в этом году ещё не было."""
+        now = datetime.now(timezone.utc)
+        session = live.pick_session(await self._year_sessions(now.year), now)
+        if session is None:
+            return None
+        key = {"session_key": session["session_key"]}
+        parts = await asyncio.gather(
+            self._get_list("/drivers", key),
+            self._get_list("/position", key),
+            self._get_list("/intervals", key),
+            self._get_list("/laps", key),
+            self._get_list("/stints", key),
+            self._get_list("/race_control", key),
+            return_exceptions=True,
+        )
+        # без списка пилотов и позиций таблицу не построить, остальное необязательно
+        if isinstance(parts[0], Exception):
+            raise parts[0]
+        if isinstance(parts[1], Exception):
+            raise parts[1]
+        drivers, positions, *rest = [p if isinstance(p, list) else [] for p in parts]
+        intervals, laps, stints, control = rest
+        return live.build_snapshot(session, drivers, positions, intervals, laps, stints, control, now)

@@ -18,7 +18,7 @@ from bot.config import (
     REACTION_DAILY_CAP,
     WEBAPP_DIR,
 )
-from bot.services import game, quali
+from bot.services import game, quali, results as result_rows
 from bot.services.models import norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
 from bot.web.auth import validate_init_data
@@ -32,6 +32,8 @@ BOT_USERNAME = web.AppKey("bot_username", str)
 REACTION_TOKENS = web.AppKey("reaction_tokens", dict)
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+YEAR_RE = re.compile(r"^(19[5-9]\d|20\d\d)$")
+ROUND_RE = re.compile(r"^\d{1,2}$")
 LIGHTS_MS = 3000  # пять огней загораются по одному за 600 мс
 
 
@@ -198,6 +200,8 @@ async def api_me(request):
         "streak": u["streak"],
         "daily_available": u["last_daily"] != today,
         "best_reaction": u["best_reaction"],
+        "fav_driver": u.get("fav_driver"),
+        "fav_team": u.get("fav_team"),
         "friends": len(friends),
         "invite_link": f"https://t.me/{username}?start=ref_{u['id']}" if username else "",
         "limits": {"min_bet": MIN_BET, "max_bet": MAX_BET},
@@ -216,6 +220,15 @@ async def api_settings(request):
         if not isinstance(body["notify"], bool):
             return err("bad_notify")
         await db.set_notify(u["id"], body["notify"])
+    for key in ("fav_driver", "fav_team"):
+        if key in body:
+            value = body[key]
+            if value in (None, ""):
+                await db.set_favorite(u["id"], key, None)
+            elif isinstance(value, str) and ID_RE.match(value):
+                await db.set_favorite(u["id"], key, value)
+            else:
+                return err("bad_" + key)
     if "tz" in body and body["tz"]:
         if not valid_tz(body["tz"]):
             return err("bad_tz")
@@ -231,6 +244,31 @@ async def api_daily(request):
 
 
 # ---------- данные о сезоне ----------
+async def api_favorite(request):
+    """Карточка любимого пилота (с подиумами и поулами) и любимой команды."""
+    app, u = request.app, request["user"]
+    f1 = app[F1]
+    out = {"driver": None, "team": None}
+    if u.get("fav_driver"):
+        driver = next((d for d in await load_standings(app) if d["id"] == u["fav_driver"]), None)
+        if driver:
+            try:
+                stats = await f1.get_driver_season_stats(driver["id"])
+            except httpx.HTTPError:
+                stats = {}
+            last = await f1.get_last_results()
+            row = next((norm_result(r) for r in (last or {}).get("Results", [])
+                        if r["Driver"]["driverId"] == driver["id"]), None)
+            out["driver"] = dict(
+                driver, podiums=stats.get("podiums"), poles=stats.get("poles"),
+                last={"pos": row["pos"], "grid": row["grid"], "race": last["raceName"]} if row else None,
+            )
+    if u.get("fav_team"):
+        teams = [norm_constructor(r) for r in await f1.get_constructor_standings()]
+        out["team"] = next((t for t in teams if t["id"] == u["fav_team"]), None)
+    return ok(out)
+
+
 async def api_calendar(request):
     f1 = request.app[F1]
     now = datetime.now(timezone.utc)
@@ -301,6 +339,61 @@ async def api_team(request):
     except httpx.HTTPError:
         career = None
     return ok({"current": current, "drivers": drivers, "career": career})
+
+
+async def api_driver_totals(request):
+    driver_id = request.match_info["id"]
+    if not ID_RE.match(driver_id):
+        return err("bad_id")
+    return ok(await request.app[F1].get_driver_totals(driver_id))
+
+
+async def api_photos(request):
+    try:
+        return ok({"photos": await request.app[F1].get_photos()})
+    except Exception as e:  # фото необязательны: без них интерфейс показывает номер
+        log.info("фото пилотов недоступны: %s", e)
+        return ok({"photos": {}})
+
+
+async def api_rounds(request):
+    season = request.query.get("season", "")
+    if not YEAR_RE.match(season):
+        return err("bad_request")
+    races = await request.app[F1].get_season_rounds(season)
+    return ok({"season": season, "rounds": [
+        {"round": int(r["round"]), "name": r["raceName"], "date": r["date"]} for r in races
+    ]})
+
+
+async def api_results(request):
+    season = request.query.get("season", "")
+    rnd = request.query.get("round", "")
+    kind = request.query.get("kind", "race")
+    if not YEAR_RE.match(season) or not ROUND_RE.match(rnd) or kind not in ("race", "quali", "sprint"):
+        return err("bad_request")
+    f1 = request.app[F1]
+    if kind == "quali":
+        race = await f1.get_qualifying_race(season, rnd)
+        rows = result_rows.quali_rows(race["QualifyingResults"]) if race else []
+    elif kind == "sprint":
+        race = await f1.get_sprint_results(season, rnd)
+        rows = result_rows.race_rows(race["SprintResults"]) if race else []
+    else:
+        race = await f1.get_results_any(season, rnd)
+        rows = result_rows.race_rows(race["Results"]) if race else []
+    meta = {"season": season, "round": int(rnd), "name": race["raceName"], "date": race["date"]} if race else None
+    return ok({"kind": kind, "race": meta, "rows": rows})
+
+
+async def api_live(request):
+    """Хронометраж из OpenF1. Если источник недоступен, честно говорим об этом, ничего не имитируя."""
+    try:
+        snap = await request.app[F1].get_live()
+    except Exception as e:
+        log.warning("живые данные недоступны: %s", e)
+        return ok({"available": False, "reason": "source_error"})
+    return ok(snap or {"available": False, "reason": "no_session"})
 
 
 # ---------- ставки ----------
@@ -427,6 +520,7 @@ def create_app(token, db, f1, bot_username=""):
     r.add_get("/api/me", api_me)
     r.add_post("/api/settings", api_settings)
     r.add_post("/api/daily", api_daily)
+    r.add_get("/api/favorite", api_favorite)
     r.add_get("/api/calendar", api_calendar)
     r.add_get("/api/last", api_last)
     r.add_get("/api/qualifying", api_qualifying)
@@ -434,6 +528,11 @@ def create_app(token, db, f1, bot_username=""):
     r.add_get("/api/standings/teams", api_standings_teams)
     r.add_get("/api/driver/{id}", api_driver)
     r.add_get("/api/team/{id}", api_team)
+    r.add_get("/api/driver/{id}/totals", api_driver_totals)
+    r.add_get("/api/photos", api_photos)
+    r.add_get("/api/rounds", api_rounds)
+    r.add_get("/api/results", api_results)
+    r.add_get("/api/live", api_live)
     r.add_get("/api/markets", api_markets)
     r.add_post("/api/bets", api_bet)
     r.add_get("/api/bets/history", api_bet_history)

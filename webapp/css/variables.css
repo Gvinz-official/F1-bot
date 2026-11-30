@@ -1,0 +1,84 @@
+/* F1 RACE HUB: дизайн-токены. Тёмная тема по умолчанию, светлая подключается атрибутом data-theme="light". */
+:root {
+  color-scheme: dark;
+
+  /* поверхности */
+  --bg: #101214;
+  --surface: #181B1F;
+  --surface-2: #20252A;
+  --line: #30363D;
+
+  /* текст */
+  --text: #F5F5F5;
+  --muted: #969DA5;
+
+  /* акцент */
+  --red: #E10600;
+  --red-hover: #C80500;
+  --on-red: #FFFFFF;
+  --red-soft: rgba(225, 6, 0, .14);
+
+  /* семантика */
+  --green: #00B86B;
+  --yellow: #F5C542;
+  --flag-red: #E10600;
+  --green-soft: rgba(0, 184, 107, .14);
+  --yellow-soft: rgba(245, 197, 66, .14);
+
+  /* шрифты */
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-sport: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* размеры текста */
+  --fs-title: 26px;
+  --fs-section: 18px;
+  --fs-card: 15px;
+  --fs-body: 14px;
+  --fs-caption: 12px;
+
+  /* отступы (шаг 4 px) */
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 12px;
+  --sp-lg: 16px;
+  --sp-xl: 24px;
+  --sp-xxl: 32px;
+  --section-gap: 24px;
+
+  /* радиусы */
+  --r-card: 12px;
+  --r-btn: 9px;
+
+  /* геометрия */
+  --topbar-h: 52px;
+  --nav-h: 60px;
+  --content-w: 640px;
+  --tap: 44px;
+
+  /* области Telegram: заполняются из app.js, пока 0 */
+  --tg-safe-top: 0px;
+  --tg-safe-bottom: 0px;
+  --tg-content-top: 0px;
+  --tg-vh: 100vh;
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-top));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom));
+
+  --dur: .16s;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F4F5F7;
+  --surface: #FFFFFF;
+  --surface-2: #EEF0F3;
+  --line: #D9DDE2;
+  --text: #14171A;
+  --muted: #5B636B;
+  --red-hover: #B80500;
+  --red-soft: rgba(225, 6, 0, .09);
+  --green: #00875A;
+  --yellow: #A66F00;
+  --green-soft: rgba(0, 135, 90, .12);
+  --yellow-soft: rgba(166, 111, 0, .12);
+}

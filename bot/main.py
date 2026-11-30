@@ -91,8 +91,8 @@ async def main():
     await web.TCPSite(runner, config.WEB_HOST, config.WEB_PORT).start()
     log.info("Мини-приложение слушает http://%s:%s", config.WEB_HOST, config.WEB_PORT)
 
-    async def send(user_id, text, lang):
-        await safe_send(bot, db, user_id, text, reply_markup=app_markup(lang))
+    async def send(user_id, text, lang, photo=None, caption=None):
+        await safe_send(bot, db, user_id, text, reply_markup=app_markup(lang), photo=photo, caption=caption)
 
     notifier_task = asyncio.create_task(Notifier(db, f1, send).run())
     keepalive_task = asyncio.create_task(keepalive(config.KEEPALIVE_URL)) if config.KEEPALIVE_URL else None
