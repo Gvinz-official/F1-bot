@@ -7,6 +7,7 @@ const I18N = {
     fav_driver: "Favorite driver", fav_team: "Favorite team", fav_none: "Not selected", fav_clear: "Remove selection",
     fav_choose_driver: "Choose your favorite driver", fav_pick_driver: "Select driver", fav_pick_team: "Select team",
     fav_search_driver: "Search driver", fav_search_team: "Search team", pos_short: "POS", pts_short: "PTS",
+    favorites: "Favorites", pf_streak: "Day streak", pf_reaction: "Best reaction", pf_friends: "Friends", pf_daily_hint: "Come every day: the streak grows the bonus",
     round: "Round {n}", d: "d", h: "h", m: "m", s: "s",
     st_live: "Live", st_upcoming: "Upcoming", st_completed: "Completed", st_finished: "Finished",
     // Home
@@ -86,6 +87,7 @@ const I18N = {
     fav_driver: "Любимый пилот", fav_team: "Любимая команда", fav_none: "Не выбран", fav_clear: "Убрать выбор",
     fav_choose_driver: "Выберите любимого пилота", fav_pick_driver: "Выберите пилота", fav_pick_team: "Выберите команду",
     fav_search_driver: "Найти пилота", fav_search_team: "Найти команду", pos_short: "ПОЗ", pts_short: "ОЧКИ",
+    favorites: "Любимое", pf_streak: "Дней подряд", pf_reaction: "Лучшая реакция", pf_friends: "Друзья", pf_daily_hint: "Заходите каждый день: серия увеличивает бонус",
     round: "Этап {n}", d: "д", h: "ч", m: "м", s: "с",
     st_live: "Идёт", st_upcoming: "Скоро", st_completed: "Завершён", st_finished: "Завершена",
     next_gp: "Ближайший Гран-при", next_session: "Следующая сессия", in_progress: "Идёт сейчас", race_live: "Гонка идёт",

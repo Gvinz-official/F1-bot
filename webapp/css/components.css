@@ -11,7 +11,8 @@
 /* ---------- нижняя навигация ---------- */
 #tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  background: var(--surface); border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 86%, transparent); border-top: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   padding-bottom: var(--safe-bottom);
 }
 #tabbar .inner { display: flex; max-width: var(--content-w); margin: 0 auto; }

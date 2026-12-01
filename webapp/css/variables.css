@@ -65,6 +65,13 @@
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom));
 
   --dur: .16s;
+
+  /* свечение фона */
+  --glow-1: rgba(225, 6, 0, .40);      /* яркий красный */
+  --glow-2: rgba(140, 12, 26, .46);    /* глубокий бордовый */
+  --glow-3: rgba(255, 86, 64, .16);    /* тёплый красно-оранжевый */
+  --red-hot: #FF4D3D;
+  --red-deep: #8E0B14;
 }
 
 :root[data-theme="light"] {
@@ -81,4 +88,7 @@
   --yellow: #A66F00;
   --green-soft: rgba(0, 135, 90, .12);
   --yellow-soft: rgba(166, 111, 0, .12);
+  --glow-1: rgba(225, 6, 0, .15);
+  --glow-2: rgba(170, 20, 35, .13);
+  --glow-3: rgba(240, 90, 70, .12);
 }

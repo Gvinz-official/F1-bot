@@ -184,6 +184,12 @@ async def main():
         assert qa["rows"][4]["text"] == "1:22.5" and qa["rows"][5]["text"] == "1:23.4"
         assert qa["summary"] == {"pole": "Fam1", "p2": "Fam2", "gap": 0.128} and qa["weekend"] is False
         assert qa["race"]["round"] == 1
+        # у пилота, которого ещё нет в зачёте, всё равно должна быть карточка
+        async def extra_drivers(): return [drv(1), drv(9)]
+        f1.get_season_drivers = extra_drivers
+        st = await (await client.get("/api/standings/drivers", headers=hdr(1))).json()
+        assert [r["id"] for r in st["rows"]][-1] == "d9" and len(st["rows"]) == 7 and st["rows"][-1]["pos"] is None
+        f1.get_season_drivers = FakeF1.get_season_drivers.__get__(f1)
         print("data ok")
 
         # --- рынки и ставки ---
@@ -458,6 +464,24 @@ async def main():
         pass
     Database(path)  # повторное открытие не падает на уже добавленных колонках
     print("migration ok")
+
+    # итоги карьеры пилота: подиумы = победы + вторые + третьи места, поулы отдельно
+    totals_client = F1Client(openf1=OpenF1Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))))
+
+    async def fake_totals_get(path):
+        return {"total": {"/results/1": "5", "/results/2": "3", "/results/3": "2", "/qualifying/1": "4"}[
+            next(k for k in ("/results/1", "/results/2", "/results/3", "/qualifying/1") if k in path)]}
+
+    totals_client._get = fake_totals_get
+    assert await totals_client.get_driver_totals("totals_driver") == {"podiums": 10, "poles": 4}
+
+    async def broken_get(path):
+        raise httpx.ConnectError("нет сети")
+
+    totals_client._get = broken_get
+    assert await totals_client.get_driver_totals("other_driver") == {"podiums": None, "poles": None}
+    await totals_client.close()
+    print("totals ok")
     print("ALL OK")
 
 

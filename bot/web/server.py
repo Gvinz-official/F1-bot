@@ -19,7 +19,7 @@ from bot.config import (
     WEBAPP_DIR,
 )
 from bot.services import game, quali, results as result_rows
-from bot.services.models import norm_constructor, norm_result, norm_standing
+from bot.services.models import driver_info, norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
 from bot.web.auth import validate_init_data
 
@@ -305,7 +305,20 @@ async def api_qualifying(request):
 
 
 async def api_standings_drivers(request):
-    return ok({"rows": await load_standings(request.app)})
+    """Зачёт плюс пилоты сезона, которых в зачёте ещё нет (например, дебютанты или замены):
+    так у каждого пилота есть карточка."""
+    app = request.app
+    rows = await load_standings(app)
+    try:
+        known = {r["id"] for r in rows}
+        for d in await app[F1].get_season_drivers():
+            if d["driverId"] not in known:
+                info = driver_info(d)
+                info.update({"pos": None, "team": "", "team_id": "", "points": 0, "wins": 0})
+                rows.append(info)
+    except (httpx.HTTPError, KeyError):
+        pass
+    return ok({"rows": rows})
 
 
 async def api_standings_teams(request):

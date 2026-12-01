@@ -16,23 +16,25 @@ PAGES.profile = async function (rid) {
   S.lang = me.lang;
   const tz = userTz() || me.tz || dash;
   const langSeg = seg("lang", [["en", "English"], ["ru", "Русский"]], me.lang);
-  const html = `<section class="profile-head"><span class="avatar"><span class="no-img">${esc((me.name || "?").slice(0, 1).toUpperCase())}</span></span>
-      <div class="who" style="min-width:0"><h1 class="t-title nowrap" style="font-size:22px">${esc(me.name)}</h1>
-      <span class="t-cap">${esc(t("friends", { n: me.friends }))}</span></div></section>
-    <section class="panel">
-      <div class="wallet"><div><span class="t-cap">${esc(t("coins"))}</span><div class="big">${esc(fmt(me.coins))}</div></div>
+  const dots = Array.from({ length: 7 }, (_, i) => `<i class="${i < Math.min(me.streak, 7) ? "on" : ""}"></i>`).join("");
+  const stat = (v, l, cls) => `<div class="pf-stat${cls ? " " + cls : ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
+  const html = `<section class="pf-hero"><span class="pf-avatar" aria-hidden="true">${esc((me.name || "?").slice(0, 1).toUpperCase())}</span>
+      <div class="pf-id"><h1 class="pf-name nowrap">${esc(me.name)}</h1><span class="pf-sub nowrap">${esc(t("friends", { n: me.friends }))} · ${esc(tz)}</span></div></section>
+    <section class="pf-stats">${stat(fmt(me.coins), t("coins"), "gold")}${stat(me.streak, t("pf_streak"))}${stat(me.best_reaction ? me.best_reaction + " ms" : dash, t("pf_reaction"))}${stat(me.friends, t("pf_friends"))}</section>
+    <section class="pf-daily">
+      <div class="pf-daily-top"><div><b>${esc(t("daily"))}</b><span class="t-cap">${esc(t("pf_daily_hint"))}</span></div>
         <button class="link-btn" data-act="open" data-page="games">${esc(t("games"))}${icon("right")}</button></div>
-      <div class="kv" style="margin-top:12px"><span>${esc(t("daily"))}</span><span class="t-cap">${esc(t("streak", { n: me.streak }))}</span></div>
+      <div class="pf-dots" aria-label="${esc(t("streak", { n: me.streak }))}">${dots}</div>
       <button class="btn ok" data-act="daily" ${me.daily_available ? "" : "disabled"}>${esc(me.daily_available ? t("daily_claim") : t("daily_done"))}</button></section>
+    ${favProfile(fav)}
     <section><h2 class="t-section">${esc(t("settings"))}</h2>
-      <div class="list" style="margin-top:8px;border-top:0">
-        ${favSettings(fav)}
-        <div class="setting" style="flex-direction:column;align-items:stretch;gap:8px;padding:12px 0"><b style="font-weight:500">${esc(t("language"))}</b>${langSeg}</div>
+      <div class="panel pf-settings">
+        <div class="setting" style="flex-direction:column;align-items:stretch;gap:8px;padding:4px 0 12px"><b style="font-weight:500">${esc(t("language"))}</b>${langSeg}</div>
         <div class="setting"><div class="txt"><b>${esc(t("timezone"))}</b><span>${esc(t("timezone_sub"))}</span></div><span class="mono muted" style="font-size:13px;text-align:right">${esc(tz)}</span></div>
         <div class="setting"><div class="txt"><b>${esc(t("reminders"))}</b><span>${esc(t("reminders_sub"))}</span></div>
           <label class="switch"><input type="checkbox" data-act="notify" ${me.notify ? "checked" : ""} aria-label="${esc(t("reminders"))}"><span></span></label></div>
       </div></section>
-    ${me.invite_link ? `<button class="btn secondary" data-act="invite">${esc(t("invite"))}</button>` : ""}
+    ${me.invite_link ? `<button class="btn btn-grad" data-act="invite">${esc(t("invite"))}</button>` : ""}
     <section>${secHead(t("bet_history"))}
       ${hist.bets.length ? `<div class="list" style="margin-top:8px">${hist.bets.map(betRow).join("")}</div>` : emptyBox(t("no_bets"))}</section>
     <p class="fine">${esc(t("virtual_note"))}</p>`;

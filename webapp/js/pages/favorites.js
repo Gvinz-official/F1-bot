@@ -32,12 +32,21 @@ function favSection(f) {
   return out;
 }
 
-/* строки в настройках профиля */
-function favSettings(f) {
-  const row = (kind, label, name) => `<button class="setting setting-btn" data-act="fav-open" data-kind="${kind}">
-    <div class="txt"><b>${esc(label)}</b><span>${esc(name)}</span></div>${icon("right", "chev")}</button>`;
-  return row("driver", t("fav_driver"), f && f.driver ? f.driver.name : t("fav_none"))
-    + row("team", t("fav_team"), f && f.team ? f.team.name : t("fav_none"));
+/* две карточки в профиле: любимый пилот и любимая команда */
+function favProfile(f) {
+  const d = f && f.driver;
+  const tm = f && f.team;
+  const driver = d
+    ? `<button class="pf-fav" data-act="fav-open" data-kind="driver" ${teamVar(d.team_id)}>${avatarHtml(d)}
+        <span class="who"><span class="t-cap">${esc(t("fav_driver"))}</span><b class="nowrap">${esc(d.name)}</b></span></button>`
+    : `<button class="pf-fav empty" data-act="fav-open" data-kind="driver"><span class="pf-plus">+</span>
+        <span class="who"><span class="t-cap">${esc(t("fav_driver"))}</span><b class="nowrap">${esc(t("fav_none"))}</b></span></button>`;
+  const team = tm
+    ? `<button class="pf-fav" data-act="fav-open" data-kind="team" ${teamVar(tm.id)}><span class="pf-swatch">${esc(tm.name.slice(0, 2).toUpperCase())}</span>
+        <span class="who"><span class="t-cap">${esc(t("fav_team"))}</span><b class="nowrap">${esc(tm.name)}</b></span></button>`
+    : `<button class="pf-fav empty" data-act="fav-open" data-kind="team"><span class="pf-plus">+</span>
+        <span class="who"><span class="t-cap">${esc(t("fav_team"))}</span><b class="nowrap">${esc(t("fav_none"))}</b></span></button>`;
+  return `<section><h2 class="t-section">${esc(t("favorites"))}</h2><div class="pf-favs">${driver}${team}</div></section>`;
 }
 
 /* выбор из списка с поиском */

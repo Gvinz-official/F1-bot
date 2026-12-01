@@ -70,3 +70,37 @@
 .profile-head .avatar { width: 56px; height: 56px; }
 .profile-head .avatar .no-img { font-size: 22px; font-family: var(--font-sport); color: var(--text); }
 .row.cal .who b { white-space: normal; }
+
+/* ---------- профиль ---------- */
+.pf-hero { position: relative; overflow: hidden; display: flex; align-items: center; gap: var(--sp-lg); padding: var(--sp-xl) var(--sp-lg); border: 1px solid var(--line); border-radius: 16px;
+  background: radial-gradient(90% 150% at 100% 0%, color-mix(in srgb, var(--red) 34%, transparent), transparent 62%),
+              linear-gradient(135deg, color-mix(in srgb, var(--red-deep) 38%, var(--surface)), var(--surface) 72%); }
+.pf-avatar { width: 72px; height: 72px; flex: none; display: grid; place-items: center; border-radius: 50%; font-family: var(--font-sport); font-size: 32px; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, var(--red-hot), var(--red-deep)); box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px color-mix(in srgb, var(--red) 60%, #fff); }
+.pf-id { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pf-name { font-family: var(--font-sport); font-size: 24px; line-height: 1.1; font-weight: 700; }
+.pf-sub { color: var(--muted); font-size: var(--fs-body); }
+.pf-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-sm); }
+.pf-stat { padding: 12px 4px; text-align: center; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); min-width: 0; }
+.pf-stat b { display: block; font-family: var(--font-mono); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pf-stat span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.2; }
+.pf-stat.gold { border-color: color-mix(in srgb, var(--yellow) 45%, var(--line)); background: linear-gradient(160deg, var(--yellow-soft), var(--surface)); }
+.pf-stat.gold b { color: var(--yellow); }
+.pf-daily { padding: var(--sp-lg); border: 1px solid var(--line); border-radius: var(--r-card); background: linear-gradient(160deg, color-mix(in srgb, var(--red) 13%, var(--surface)), var(--surface) 60%); }
+.pf-daily-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-md); }
+.pf-daily-top b { display: block; font-weight: 600; font-size: var(--fs-card); }
+.pf-dots { display: flex; gap: 6px; margin: var(--sp-md) 0; }
+.pf-dots i { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); }
+.pf-dots i.on { background: linear-gradient(90deg, var(--yellow), #FF9D00); }
+.pf-favs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-sm); margin-top: var(--sp-sm); }
+.pf-fav { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 76px; padding: 12px; text-align: left; border: 1px solid var(--line); border-left: 4px solid var(--team, var(--line)); border-radius: var(--r-card);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--team, var(--line)) 20%, var(--surface)), var(--surface) 72%); }
+.pf-fav .who { min-width: 0; display: flex; flex-direction: column; }
+.pf-fav b { font-weight: 600; }
+.pf-fav.empty { border-style: dashed; border-left-width: 1px; background: var(--surface); color: var(--muted); }
+.pf-plus, .pf-swatch { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; font-weight: 700; }
+.pf-plus { background: var(--surface-2); font-size: 22px; color: var(--muted); }
+.pf-swatch { background: var(--team); color: #fff; font-family: var(--font-sport); font-size: 15px; letter-spacing: .03em; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.pf-settings { padding-top: var(--sp-md); padding-bottom: var(--sp-sm); }
+.btn-grad { background: linear-gradient(135deg, var(--red-hot), var(--red-deep)); color: #fff; border: 0; }
+.btn-grad:active { opacity: .9; }
