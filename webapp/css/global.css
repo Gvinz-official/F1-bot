@@ -27,8 +27,11 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: i
 svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
 /* типографика */
-.t-title { font-family: var(--font-sport); font-size: var(--fs-title); line-height: 1.1; font-weight: 700; letter-spacing: .005em; }
+.t-title { font-family: var(--font-sport); font-size: var(--fs-title); line-height: 1.1; font-weight: 700; font-style: italic; letter-spacing: -.005em; }
 .t-section { font-family: var(--font-sport); font-size: var(--fs-section); line-height: 1.2; font-weight: 700; letter-spacing: .01em; }
+/* метка у заголовка секции: тот же ключ, что цветная метка команды в таблицах */
+.sec-head .t-section { display: flex; align-items: center; gap: 10px; }
+.sec-head .t-section::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: linear-gradient(var(--red-hot), var(--red-deep)); flex: none; }
 .t-card { font-size: var(--fs-card); font-weight: 600; }
 .t-cap { font-size: var(--fs-caption); color: var(--muted); }
 .muted { color: var(--muted); }

@@ -19,6 +19,7 @@ const I18N = {
     st_live: "Live", st_upcoming: "Upcoming", st_completed: "Completed", st_finished: "Finished",
     // Home
     next_gp: "Next Grand Prix", next_session: "Next session", in_progress: "In progress", race_live: "Race in progress",
+    lights_label: "Start lights: {n} of 5 lit",
     full_schedule: "Schedule", live_timing: "Live timing", season_over: "Season complete",
     season_over_sub: "The new calendar appears once the next season is announced.",
     driver_champ: "Drivers' championship", team_champ: "Constructors' cup", full_standings: "Full standings",
@@ -157,6 +158,7 @@ const I18N = {
     round: "Этап {n}", d: "д", h: "ч", m: "м", s: "с",
     st_live: "Идёт", st_upcoming: "Скоро", st_completed: "Завершён", st_finished: "Завершена",
     next_gp: "Ближайший Гран-при", next_session: "Следующая сессия", in_progress: "Идёт сейчас", race_live: "Гонка идёт",
+    lights_label: "Стартовые огни: горит {n} из 5",
     full_schedule: "Расписание", live_timing: "Хронометраж", season_over: "Сезон завершён",
     season_over_sub: "Новый календарь появится, когда объявят следующий сезон.",
     driver_champ: "Чемпионат пилотов", team_champ: "Кубок конструкторов", full_standings: "Полный зачёт",

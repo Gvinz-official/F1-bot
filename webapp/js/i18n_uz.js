@@ -129,4 +129,5 @@ I18N.uz = {
   ach_league_join_d: "Ligaga qo'shiling yoki yarating",
   ach_coins_5000: "To'la garaj",
   ach_coins_5000_d: "5 000 tanga to'plang",
+  lights_label: "Start chiroqlari: {n} / 5 yoniq",
 };

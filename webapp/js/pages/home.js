@@ -7,6 +7,13 @@ function activeSession(race, now) {
   return race.sessions.find((s) => now >= new Date(s.at).getTime() && now < sessionEnd(s)) || null;
 }
 
+/* Стартовые огни: за 5 суток и дальше не горит ни один, за каждые сутки до сессии загорается ещё один. */
+const lightsFor = (ms) => { const d = ms / 86400000; return d >= 5 ? 0 : Math.min(5, 5 - Math.floor(d)); };
+function lightsHtml(lit, go) {
+  return `<div class="lights${go ? " go" : ""}" role="img" aria-label="${esc(t("lights_label", { n: lit }))}">${
+    Array.from({ length: 5 }, (_, i) => `<i class="${i < lit ? "on" : ""}" style="--i:${i}"></i>`).join("")}</div>`;
+}
+
 function gpBlock(cal) {
   const race = cal.races.find((r) => r.round === cal.next_round);
   if (!race) {
@@ -19,20 +26,20 @@ function gpBlock(cal) {
   let nextBlock = "";
   if (live || raceStarted) {
     const label = live ? t("s_" + live.key) : t("s_race");
-    nextBlock = `<div class="gp-next"><div><span class="lbl">${esc(t("in_progress"))}</span><span class="gp-live">${esc(label)}</span></div>
-      <button class="link-btn" data-act="tab" data-tab="live">${esc(t("live_timing"))}${icon("right")}</button></div>`;
+    nextBlock = `<div class="gp-pod">${lightsHtml(5, true)}<div class="gp-ses"><b class="gp-live">${esc(label)}</b><span>${esc(t("in_progress"))}</span></div></div>
+      <button class="btn" data-act="tab" data-tab="live">${esc(t("live_timing"))}${icon("right")}</button>`;
   } else if (next) {
-    nextBlock = `<div class="gp-next"><div><span class="lbl">${esc(t("next_session"))}</span><span class="ses">${esc(t("s_" + next.key))}</span>
-      <span class="lbl">${esc(fmtWhen(next.at))}</span></div>${countdownBlock(next.at)}</div>`;
+    nextBlock = `<div class="gp-pod">${lightsHtml(lightsFor(new Date(next.at).getTime() - now), false)}
+      <div class="gp-ses"><b>${esc(t("s_" + next.key))}</b><span>${esc(fmtWhen(next.at))}</span></div></div>${countdownBlock(next.at)}`;
   }
   const status = live || raceStarted ? badge("live", t("st_live")) : badge("", t("st_upcoming"));
   return `<section class="gp">
     <div class="gp-top">${status}<span class="t-cap">${esc(t("round", { n: race.round }))}</span></div>
-    <div><h1 class="gp-name">${esc(race.name)}</h1>
-      <p class="gp-meta">${esc(race.circuit)}</p>
-      <p class="gp-meta">${esc(race.place)}, ${esc(race.country)} · ${esc(fmtRange(race))}</p></div>
+    <h1 class="gp-name">${esc(race.name)}</h1>
+    <p class="gp-meta">${esc(race.circuit)}</p>
+    <p class="gp-meta">${esc(race.place)}, ${esc(race.country)} · ${esc(fmtRange(race))}</p>
     ${nextBlock}
-    <button class="btn" data-act="round" data-round="${race.round}">${esc(t("full_schedule"))}</button>
+    <button class="btn${live || raceStarted ? " secondary" : ""}" data-act="round" data-round="${race.round}">${esc(t("full_schedule"))}</button>
   </section>`;
 }
 

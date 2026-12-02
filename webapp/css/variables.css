@@ -44,11 +44,11 @@
   --sp-lg: 16px;
   --sp-xl: 24px;
   --sp-xxl: 32px;
-  --section-gap: 24px;
+  --section-gap: 28px;
 
   /* радиусы */
-  --r-card: 12px;
-  --r-btn: 9px;
+  --r-card: 14px;
+  --r-btn: 10px;
 
   /* геометрия */
   --topbar-h: 52px;
@@ -71,6 +71,9 @@
   --glow-2: rgba(140, 12, 26, .46);    /* глубокий бордовый */
   --glow-3: rgba(255, 86, 64, .16);    /* тёплый красно-оранжевый */
   --red-hot: #FF4D3D;
+  --gold: #F5C542;
+  --silver: #C5CCD3;
+  --bronze: #D68A57;
   --red-deep: #8E0B14;
 }
 
@@ -88,6 +91,9 @@
   --yellow: #A66F00;
   --green-soft: rgba(0, 135, 90, .12);
   --yellow-soft: rgba(166, 111, 0, .12);
+  --gold: #A87400;
+  --silver: #6D767F;
+  --bronze: #A8582A;
   --glow-1: rgba(225, 6, 0, .15);
   --glow-2: rgba(170, 20, 35, .13);
   --glow-3: rgba(240, 90, 70, .12);

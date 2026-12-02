@@ -1,14 +1,32 @@
 /* ---------- Home: ближайший Гран-при ---------- */
-.gp { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--sp-lg); display: flex; flex-direction: column; gap: var(--sp-md); }
+.gp {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--sp-sm);
+  padding: 18px var(--sp-lg) var(--sp-lg); border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--red) 34%, var(--line));
+  background: radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--red) 38%, transparent), transparent 62%),
+              linear-gradient(165deg, color-mix(in srgb, var(--red-deep) 46%, var(--surface)) 0%, var(--surface) 58%);
+}
 .gp-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-md); }
-.gp-name { font-family: var(--font-sport); font-size: var(--fs-title); line-height: 1.1; font-weight: 700; }
-.gp-meta { color: var(--muted); }
-.gp-next { border-top: 1px solid var(--line); padding-top: var(--sp-md); display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-md); }
+.gp-name { margin-top: 6px; font-family: var(--font-sport); font-size: 36px; line-height: 1.02; font-weight: 700; font-style: italic; letter-spacing: -.01em; }
+.gp-meta { color: color-mix(in srgb, var(--text) 62%, transparent); }
+.gp-meta + .gp-meta { margin-top: -6px; }
+.gp-pod { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-md); margin-top: var(--sp-md); padding: 12px 14px; border-radius: 14px; background: #08090B; border: 1px solid rgba(255, 255, 255, .08); box-shadow: inset 0 2px 8px rgba(0, 0, 0, .6); }
+.gp-ses { flex: 1; min-width: 0; text-align: right; display: flex; flex-direction: column; }
+.gp-pod { color: #F5F5F5; }
+.gp-ses b { font-family: var(--font-sport); font-size: 20px; line-height: 1.15; font-weight: 600; }
+.gp-ses span { color: #9AA1A9; font-size: var(--fs-caption); }
+.lights { display: flex; gap: 7px; flex: none; }
+.lights i { width: 24px; height: 24px; border-radius: 50%; background: #23262B; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .7); }
+.lights i.on { background: radial-gradient(circle at 34% 28%, #FF9A8F, #FF2D1F 46%, #B30500); box-shadow: 0 0 16px 2px rgba(255, 45, 31, .6), inset 0 1px 2px rgba(255, 255, 255, .35); animation: lamp .5s ease-out backwards; animation-delay: calc(var(--i) * 130ms + 250ms); }
+.lights.go i.on { background: radial-gradient(circle at 34% 28%, #9BFFD0, #00D47E 46%, #00844D); box-shadow: 0 0 16px 2px rgba(0, 212, 126, .55), inset 0 1px 2px rgba(255, 255, 255, .35); }
+@keyframes lamp { from { opacity: .2; box-shadow: 0 0 0 0 rgba(255, 45, 31, 0), inset 0 1px 2px rgba(255, 255, 255, .1); } }
+@media (max-width: 360px) { .lights i { width: 20px; height: 20px; } .lights { gap: 5px; } .gp-name { font-size: 31px; } }
+.gp .cd { margin: 6px 0 4px; text-align: left; font-family: var(--font-sport); font-style: italic; font-weight: 700; font-size: clamp(42px, 14vw, 58px); line-height: 1; letter-spacing: -.01em; }
+.gp-live { color: var(--red-hot); font-family: var(--font-sport); font-weight: 700; font-style: italic; font-size: 20px; }
+.gp-next { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-md); }
 .gp-next .lbl { display: block; font-size: var(--fs-caption); color: var(--muted); }
-.gp-next .ses { font-family: var(--font-sport); font-size: var(--fs-section); font-weight: 600; }
 .cd { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 600; line-height: 1.1; text-align: right; white-space: nowrap; }
 .cd small { font-size: 13px; font-weight: 400; color: var(--muted); }
-.gp-live { color: var(--red); font-family: var(--font-sport); font-weight: 700; font-size: var(--fs-section); }
 
 /* ---------- Live ---------- */
 .live-head { display: flex; flex-direction: column; gap: var(--sp-md); }
@@ -77,6 +95,7 @@
               linear-gradient(135deg, color-mix(in srgb, var(--red-deep) 38%, var(--surface)), var(--surface) 72%); }
 .pf-avatar { width: 72px; height: 72px; flex: none; display: grid; place-items: center; border-radius: 50%; font-family: var(--font-sport); font-size: 32px; font-weight: 700; color: #fff;
   background: linear-gradient(135deg, var(--red-hot), var(--red-deep)); box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px color-mix(in srgb, var(--red) 60%, #fff); }
+.pf-name { font-style: italic; }
 .pf-id { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pf-name { font-family: var(--font-sport); font-size: 24px; line-height: 1.1; font-weight: 700; }
 .pf-sub { color: var(--muted); font-size: var(--fs-body); }
