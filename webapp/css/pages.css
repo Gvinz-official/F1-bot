@@ -104,3 +104,27 @@
 .pf-settings { padding-top: var(--sp-md); padding-bottom: var(--sp-sm); }
 .btn-grad { background: linear-gradient(135deg, var(--red-hot), var(--red-deep)); color: #fff; border: 0; }
 .btn-grad:active { opacity: .9; }
+
+/* ---------- титул ---------- */
+.tf-card { padding: var(--sp-lg); border: 1px solid var(--line); border-radius: var(--r-card); background: linear-gradient(160deg, color-mix(in srgb, var(--red) 15%, var(--surface)), var(--surface) 65%); }
+.tf-big { font-family: var(--font-sport); font-size: 26px; line-height: 1.15; font-weight: 700; }
+.tf-meta { color: var(--muted); margin-top: 4px; }
+.tf-pool { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-md); margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
+.tf-pool b { font-weight: 600; white-space: nowrap; }
+.tf-bar { display: block; position: relative; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.tf-bar s, .tf-bar u { position: absolute; inset: 0 auto 0 0; display: block; text-decoration: none; border-radius: 3px; }
+.tf-bar s { background: color-mix(in srgb, var(--team, var(--muted)) 36%, transparent); }
+.tf-bar u { background: var(--team, var(--muted)); }
+.tf-row .who > span { display: block; }
+.tf-chart { padding: var(--sp-md) var(--sp-sm) var(--sp-sm); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.tf-chart svg { display: block; width: 100%; height: auto; }
+.tf-chart .gl { stroke: var(--line); stroke-width: 1; }
+.tf-chart .ax { fill: var(--muted); font-size: 9px; font-family: var(--font-mono); }
+.tf-legend { display: flex; flex-wrap: wrap; gap: var(--sp-sm); margin-top: var(--sp-md); }
+.tf-legend .chip { min-height: 34px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.tf-legend .chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--team); flex: none; }
+
+.disclaimer { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--line, rgba(255,255,255,.14)); border-left: 3px solid var(--red-hot, #e10600);
+  background: var(--surface, rgba(255,255,255,.04)); font-size: var(--fs-caption); line-height: 1.45; color: var(--muted); }
+.disclaimer b { color: var(--text); font-size: 14px; }

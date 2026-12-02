@@ -21,8 +21,9 @@ const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
-const locale = () => (S.lang === "ru" ? "ru-RU" : "en-GB");
-const fmt = (n) => Number(n).toLocaleString(S.lang === "ru" ? "ru-RU" : "en-US");
+const LOCALES = { ru: "ru-RU", uz: "uz-UZ", en: "en-GB" };
+const locale = () => LOCALES[S.lang] || "en-GB";
+const fmt = (n) => Number(n).toLocaleString({ ru: "ru-RU", uz: "uz-UZ" }[S.lang] || "en-US");
 const userTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } };
 const dash = "–";
 const val = (v) => (v === null || v === undefined || v === "" ? dash : v);
@@ -39,36 +40,51 @@ function haptic(kind) {
   } catch (e) { /* старые клиенты */ }
 }
 
+let lastViewport = "";
 function applyViewport() {
-  const root = document.documentElement.style;
   const h = tg && (tg.viewportStableHeight || tg.viewportHeight);
-  root.setProperty("--tg-vh", h ? h + "px" : "100vh");
+  let sa = {}, ca = {};
   try {
-    const sa = (tg && tg.safeAreaInset) || {};
-    const ca = (tg && tg.contentSafeAreaInset) || {};
-    root.setProperty("--tg-safe-top", (sa.top || 0) + "px");
-    root.setProperty("--tg-safe-bottom", (sa.bottom || 0) + "px");
-    root.setProperty("--tg-content-top", (ca.top || 0) + "px");
+    sa = (tg && tg.safeAreaInset) || {};
+    ca = (tg && tg.contentSafeAreaInset) || {};
   } catch (e) { /* нет API безопасных областей */ }
+  // На компьютере событие приходит десятки раз с теми же значениями: лишние записи стилей дают мерцание
+  const key = [h, sa.top, sa.bottom, ca.top].join("|");
+  if (key === lastViewport) return;
+  lastViewport = key;
+  const root = document.documentElement.style;
+  root.setProperty("--tg-vh", h ? h + "px" : "100vh");
+  root.setProperty("--tg-safe-top", (sa.top || 0) + "px");
+  root.setProperty("--tg-safe-bottom", (sa.bottom || 0) + "px");
+  root.setProperty("--tg-content-top", (ca.top || 0) + "px");
 }
+let viewportFrame = 0;
+const applyViewportSoon = () => {  // не чаще раза за кадр
+  if (!viewportFrame) viewportFrame = requestAnimationFrame(() => { viewportFrame = 0; applyViewport(); });
+};
 
 function applyTheme() {
   // Основная тема тёмная; светлая готова в variables.css: достаточно data-theme="light".
   document.documentElement.dataset.theme = "dark";
   const css = getComputedStyle(document.documentElement);
+  const bg = css.getPropertyValue("--bg").trim();
+  const surface = css.getPropertyValue("--surface").trim();
+  if (bg + surface === lastTheme) return;  // цвета шапки Telegram меняем только если они правда изменились
+  lastTheme = bg + surface;
   try {
-    if (tg && tg.setHeaderColor) tg.setHeaderColor(css.getPropertyValue("--bg").trim());
-    if (tg && tg.setBackgroundColor) tg.setBackgroundColor(css.getPropertyValue("--bg").trim());
-    if (tg && tg.setBottomBarColor) tg.setBottomBarColor(css.getPropertyValue("--surface").trim());
+    if (tg && tg.setHeaderColor) tg.setHeaderColor(bg);
+    if (tg && tg.setBackgroundColor) tg.setBackgroundColor(bg);
+    if (tg && tg.setBottomBarColor) tg.setBottomBarColor(surface);
   } catch (e) { /* старые клиенты */ }
 }
+let lastTheme = "";
 
 if (tg) {
   tg.ready();
   tg.expand();
   try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) { /* старые клиенты */ }
   if (tg.onEvent) {
-    ["viewportChanged", "safeAreaChanged", "contentSafeAreaChanged"].forEach((ev) => tg.onEvent(ev, applyViewport));
+    ["viewportChanged", "safeAreaChanged", "contentSafeAreaChanged"].forEach((ev) => tg.onEvent(ev, applyViewportSoon));
     tg.onEvent("themeChanged", applyTheme);
   }
 }
@@ -136,11 +152,25 @@ function errorMessage(e) {
 const SESSION_MIN = { fp1: 60, fp2: 60, fp3: 60, sprint_quali: 45, sprint: 45, quali: 60, race: 120 };
 const sessionEnd = (s) => new Date(s.at).getTime() + (SESSION_MIN[s.key] || 60) * 60000;
 
+/* Для узбекского названия дней и месяцев задаём сами: в части встроенных браузеров нет данных локали uz
+   и вместо месяца выходит «M12». */
+const UZ_MONTHS = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
+const UZ_WEEKDAYS = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
+const uzHm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
 function fmtWhen(iso) {
   if (!iso) return dash;
+  if (S.lang === "uz") {
+    const d = new Date(iso);
+    return `${UZ_WEEKDAYS[d.getDay()]}, ${d.getDate()} ${UZ_MONTHS[d.getMonth()]}, ${uzHm(d)}`;
+  }
   return new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
 function fmtDay(iso) {
+  if (S.lang === "uz") {
+    const d = new Date(iso);
+    return `${UZ_WEEKDAYS[d.getDay()]}, ${d.getDate()} ${UZ_MONTHS[d.getMonth()]}`;
+  }
   return new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(iso));
 }
 function fmtTime(iso) {
@@ -148,6 +178,10 @@ function fmtTime(iso) {
 }
 function fmtDate(iso) {
   if (!iso) return "";
+  if (S.lang === "uz") {
+    const d = new Date(iso.length === 10 ? iso + "T12:00:00" : iso);
+    return `${d.getDate()} ${UZ_MONTHS[d.getMonth()]}`;
+  }
   return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" }).format(new Date(iso.length === 10 ? iso + "T12:00:00" : iso));
 }
 function fmtRange(race) {

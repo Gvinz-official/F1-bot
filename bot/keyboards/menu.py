@@ -50,8 +50,13 @@ def back_menu(lang, target="main"):
     return InlineKeyboardMarkup(inline_keyboard=[[_btn(lang, "btn_back", target)]])
 
 
+def quali_card_menu(lang):
+    return InlineKeyboardMarkup(inline_keyboard=[[_btn(lang, "btn_quali_card", "quali_card")]])
+
+
 def lang_menu():
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="🇬🇧 English", callback_data=LangCallback(code="en").pack()),
         InlineKeyboardButton(text="🇷🇺 Русский", callback_data=LangCallback(code="ru").pack()),
+        InlineKeyboardButton(text="🇺🇿 O'zbekcha", callback_data=LangCallback(code="uz").pack()),
     ]])

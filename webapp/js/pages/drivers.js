@@ -10,13 +10,14 @@ function driverListRow(r) {
 
 PAGES.drivers = async function (rid) {
   const kind = S.gridTab;
+  if (kind === "title") return titleView(rid);
   const photos = S.photosReady ? Promise.race([S.photosReady, new Promise((r) => setTimeout(r, 1200))]) : null;
   const [data, drv] = await Promise.all([
     cached("/api/standings/" + kind, 90000),
     kind === "teams" ? cached("/api/standings/drivers", 90000).catch(() => ({ rows: [] })) : Promise.resolve(null),
     photos,
   ]).then((x) => [x[0], x[1]]);
-  const head = seg("grid-tab", [["drivers", t("drivers")], ["teams", t("teams")]], kind);
+  const head = seg("grid-tab", [["drivers", t("drivers")], ["teams", t("teams")], ["title", t("title_tab")]], kind);
   if (!data.rows.length) return void setView(head + emptyBox(t("no_standings")), rid);
   let rows;
   if (kind === "drivers") {

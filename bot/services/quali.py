@@ -5,9 +5,9 @@ from bot.i18n import t
 
 # Цвет команды -> эмодзи-плашка (кастомные эмодзи боты использовать не могут)
 TEAM_BADGES = {
-    "red_bull": "🔵", "ferrari": "🔴", "mercedes": "🩵", "mclaren": "🟠",
+    "red_bull": "🔵", "ferrari": "🔴", "mercedes": "⚫", "mclaren": "🟠",
     "aston_martin": "🟢", "alpine": "🔷", "williams": "💙", "rb": "🟦",
-    "haas": "⚪", "sauber": "🟩", "audi": "⬛", "cadillac": "⬜",
+    "racing_bulls": "🟦", "haas": "⚪", "sauber": "🟩", "audi": "⬛", "cadillac": "⬜",
 }
 
 GP_RU = {
@@ -23,6 +23,22 @@ GP_RU = {
     "United States Grand Prix": "Гран-при США", "Mexico City Grand Prix": "Гран-при Мехико",
     "São Paulo Grand Prix": "Гран-при Сан-Паулу", "Las Vegas Grand Prix": "Гран-при Лас-Вегаса",
     "Qatar Grand Prix": "Гран-при Катара", "Abu Dhabi Grand Prix": "Гран-при Абу-Даби",
+}
+
+
+GP_UZ = {
+    "Australian Grand Prix": "Avstraliya Gran-prisi", "Chinese Grand Prix": "Xitoy Gran-prisi",
+    "Japanese Grand Prix": "Yaponiya Gran-prisi", "Bahrain Grand Prix": "Bahrayn Gran-prisi",
+    "Saudi Arabian Grand Prix": "Saudiya Arabistoni Gran-prisi", "Miami Grand Prix": "Mayami Gran-prisi",
+    "Canadian Grand Prix": "Kanada Gran-prisi", "Monaco Grand Prix": "Monako Gran-prisi",
+    "Spanish Grand Prix": "Ispaniya Gran-prisi", "Barcelona-Catalunya Grand Prix": "Barselona Gran-prisi",
+    "Austrian Grand Prix": "Avstriya Gran-prisi", "British Grand Prix": "Buyuk Britaniya Gran-prisi",
+    "Belgian Grand Prix": "Belgiya Gran-prisi", "Hungarian Grand Prix": "Vengriya Gran-prisi",
+    "Dutch Grand Prix": "Niderlandiya Gran-prisi", "Italian Grand Prix": "Italiya Gran-prisi",
+    "Azerbaijan Grand Prix": "Ozarbayjon Gran-prisi", "Singapore Grand Prix": "Singapur Gran-prisi",
+    "United States Grand Prix": "AQSh Gran-prisi", "Mexico City Grand Prix": "Mexiko Gran-prisi",
+    "São Paulo Grand Prix": "San-Paulu Gran-prisi", "Las Vegas Grand Prix": "Las-Vegas Gran-prisi",
+    "Qatar Grand Prix": "Qatar Gran-prisi", "Abu Dhabi Grand Prix": "Abu-Dabi Gran-prisi",
 }
 
 
@@ -92,7 +108,7 @@ def build_rows(results):
             text, kind = q3 or q2 or q1 or "", "time"
         d, c = r["Driver"], r["Constructor"]
         rows.append({
-            "pos": int(r["position"]), "code": d.get("code") or d["familyName"][:3].upper(),
+            "id": d["driverId"], "pos": int(r["position"]), "code": d.get("code") or d["familyName"][:3].upper(),
             "name": f'{d["givenName"]} {d["familyName"]}', "family": d["familyName"],
             "team": c["name"], "team_id": c["constructorId"], "text": text, "kind": kind,
             "seg": "Q3" if q3 else ("Q2" if q2 else "Q1"),
@@ -112,7 +128,8 @@ def summary(results):
 
 
 def race_title(lang, name):
-    return GP_RU.get(name, name) if lang == "ru" else name
+    table = {"ru": GP_RU, "uz": GP_UZ}.get(lang)
+    return table.get(name, name) if table else name
 
 
 def summary_text(lang, s):

@@ -75,6 +75,26 @@ class OpenF1Client:
                 out[number] = times
         return out or None
 
+    async def _sessions_named(self, year, name):
+        key = (year, name)
+        hit = self._all_sessions.get(key)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+        sessions = await self._get_list("/sessions", {"year": year, "session_name": name})
+        self._all_sessions[key] = (time.monotonic() + SESSIONS_TTL, sessions)
+        return sessions
+
+    async def session_rows(self, year, session_name, start_dt):
+        """Строки session_result сессии (практика и др.), найденной по времени старта, либо None."""
+        best, best_gap = None, MATCH_WINDOW
+        for s in await self._sessions_named(year, session_name):
+            start = _parse_iso(s.get("date_start"))
+            if start and abs(start - start_dt) <= best_gap and s.get("session_key") is not None:
+                best, best_gap = s["session_key"], abs(start - start_dt)
+        if best is None:
+            return None
+        return await self._get_list("/session_result", {"session_key": best}) or None
+
     async def photos(self):
         """{код пилота: ссылка на фото}. Любая ошибка даёт пустой словарь."""
         exp, cached = self._photos

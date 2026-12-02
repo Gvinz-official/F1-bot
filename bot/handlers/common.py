@@ -3,7 +3,7 @@ import logging
 
 from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import config
 from bot.db import Database
@@ -60,6 +60,17 @@ async def app_command(message: Message, lang: str):
         await message.answer(t(lang, "app_unavailable"))
         return
     await message.answer(t(lang, "app_open"), reply_markup=app_markup(lang))
+
+
+@router.message(Command("calendar"))
+async def calendar_command(message: Message, lang: str):
+    if not config.WEBAPP_URL:
+        await message.answer(t(lang, "app_unavailable"))
+        return
+    url = f"{config.WEBAPP_URL}/calendar.ics?lang={lang}"
+    button = InlineKeyboardButton(text=t(lang, "btn_calendar_file"), url=url)
+    await message.answer(t(lang, "calendar_info", url=html.escape(url)),
+                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]))
 
 
 @router.message(Command("lang"))

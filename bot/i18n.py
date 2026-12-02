@@ -33,6 +33,7 @@ TEXTS = {
             "🗓 /next — Next Grand Prix schedule\n"
             "🏁 /results — Latest race results\n"
             "⏱ /quali — Qualifying results\n"
+            "📅 /calendar — Calendar sync\n"
             "🏎️ /standings — Driver standings\n"
             "🏗 /constructors — Constructor standings\n"
             "👤 /driver &lt;surname&gt; — Driver card, e.g. /driver norris\n\n"
@@ -45,7 +46,8 @@ TEXTS = {
             "F1 Tracker brings Formula 1 to your fingertips: schedule, results, "
             "standings and a mini app with games.\n\n"
             "🪙 Coins in the games are virtual. There is no real money, "
-            "no payments and no withdrawals.\n\n"
+            "no payments and no withdrawals. The games are entertainment only and "
+            "do not encourage gambling. 18+.\n\n"
             f"{DIVIDER}\n\n"
             "<i>Every Lap. Every Second. Every Race.</i>"
         ),
@@ -65,6 +67,32 @@ TEXTS = {
         "quali_far": "{pole} takes pole, {gap}s clear of {p2}",
         "quali_empty": "⏱ No qualifying results yet!",
         "quali_no_times": "⏳ The data source hasn't published lap times yet. They will appear later.",
+        "res_pole": "Pole",
+        "res_winner": "Winner",
+        "res_best_lap": "Fastest lap",
+        "btn_quali_card": "🖼 As a picture",
+        "ics_round": "Round {n}",
+        "ics_soon": "{session} starts in {m} min",
+        "btn_calendar_file": "📅 Open calendar file",
+        "calendar_info": (
+            "📅 <b>Race calendar</b>\n\n"
+            "Every session of the season with a reminder 30 minutes before.\n\n"
+            "<b>Subscribe (updates automatically):</b>\n"
+            "• Google Calendar → Other calendars → From URL\n"
+            "• iPhone → Settings → Calendar → Accounts → Add Subscribed Calendar\n\n"
+            "Link:\n<code>{url}</code>"
+        ),
+        "fav_quali_pole": "⭐ <b>{name}</b> took pole position!{time}",
+        "fav_q3_gap": "{gap} to pole",
+        "fav_out_q2": "out in Q2",
+        "fav_out_q1": "out in Q1",
+        "fav_quali": "⭐ <b>{name}</b> qualified P{pos}{detail}",
+        "fav_dnf": "⚠️ <b>{name}</b> did not finish: {status}",
+        "fav_win": "🏆 <b>{name}</b> won the race!{points}",
+        "fav_pts": " · +{pts} pts",
+        "fav_start": " (started P{grid}{delta})",
+        "fav_start_pit": " (started from the pit lane)",
+        "fav_race": "{medal} <b>{name}</b> finished P{pos}{start}{points}",
         "btn_app": "🎮 Open app",
         "standings_choose": "⚡ Choose category:",
         "drivers_title": "🏎 <b>Drivers standings</b>",
@@ -144,6 +172,7 @@ TEXTS = {
             "🗓 /next — Расписание следующего Гран-при\n"
             "🏁 /results — Результаты последней гонки\n"
             "⏱ /quali — Итоги квалификации\n"
+            "📅 /calendar — Календарь в телефон\n"
             "🏎️ /standings — Личный зачёт\n"
             "🏗 /constructors — Кубок конструкторов\n"
             "👤 /driver &lt;фамилия&gt; — Карточка пилота, например /driver norris\n\n"
@@ -156,7 +185,7 @@ TEXTS = {
             "F1 Tracker приносит Формулу 1 в ваш Telegram: расписание, результаты, "
             "таблицы и мини-приложение с играми.\n\n"
             "🪙 Монеты в играх виртуальные. Реальных денег, платежей и вывода "
-            "средств нет.\n\n"
+            "средств нет. Игры — только развлечение и не призывают к азартным играм. 18+.\n\n"
             f"{DIVIDER}\n\n"
             "<i>Every Lap. Every Second. Every Race.</i>"
         ),
@@ -176,6 +205,32 @@ TEXTS = {
         "quali_far": "{pole} взял поул, опередив {p2} на {gap} сек",
         "quali_empty": "⏱ Результатов квалификации пока нет!",
         "quali_no_times": "⏳ Источник данных пока не опубликовал времена кругов. Они появятся позже.",
+        "res_pole": "Поул",
+        "res_winner": "Победитель",
+        "res_best_lap": "Лучший круг",
+        "btn_quali_card": "🖼 Картинкой",
+        "ics_round": "Этап {n}",
+        "ics_soon": "{session} начнётся через {m} мин",
+        "btn_calendar_file": "📅 Открыть файл календаря",
+        "calendar_info": (
+            "📅 <b>Календарь гонок</b>\n\n"
+            "Все сессии сезона с напоминанием за 30 минут.\n\n"
+            "<b>Подписка (обновляется сама):</b>\n"
+            "• Google Календарь → Другие календари → По URL\n"
+            "• iPhone → Настройки → Календарь → Учётные записи → Добавить подписной календарь\n\n"
+            "Ссылка:\n<code>{url}</code>"
+        ),
+        "fav_quali_pole": "⭐ <b>{name}</b> взял поул!{time}",
+        "fav_q3_gap": "{gap} до поула",
+        "fav_out_q2": "выбыл в Q2",
+        "fav_out_q1": "выбыл в Q1",
+        "fav_quali": "⭐ <b>{name}</b> квалифицировался P{pos}{detail}",
+        "fav_dnf": "⚠️ <b>{name}</b> не финишировал: {status}",
+        "fav_win": "🏆 <b>{name}</b> выиграл гонку!{points}",
+        "fav_pts": " · +{pts} очк.",
+        "fav_start": " (стартовал с P{grid}{delta})",
+        "fav_start_pit": " (старт из пит-лейна)",
+        "fav_race": "{medal} <b>{name}</b> финишировал P{pos}{start}{points}",
         "btn_app": "🎮 Открыть приложение",
         "standings_choose": "⚡ Выберите категорию:",
         "drivers_title": "🏎 <b>Личный зачёт</b>",
@@ -227,6 +282,11 @@ TEXTS = {
         "bet_void": "↩️ <b>{race}</b>: ставка ({kind}) на {pick} возвращена (+{stake} 🪙).",
     },
 }
+
+
+from bot.i18n_uz import UZ  # noqa: E402
+
+TEXTS["uz"] = UZ
 
 
 def t(lang, key, **kwargs):

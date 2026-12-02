@@ -97,6 +97,10 @@ class FakeF1:
         return self.quali.get(f"{season}:{rnd}")
     async def get_latest_qualifying(self):
         return self.quali.get("2026:2") or self.quali.get("2026:1")
+    async def get_practice_rows(self, season, rnd, key):
+        return getattr(self, "practice", {}).get(f"{season}:{rnd}:{key}")
+    async def get_sprint_results(self, season, rnd):
+        return None
     async def get_driver_season_stats(self, driver_id):
         return {"podiums": 3, "poles": 1}
     async def get_driver_career(self, driver_id):
@@ -184,11 +188,11 @@ async def main():
         assert qa["rows"][4]["text"] == "1:22.5" and qa["rows"][5]["text"] == "1:23.4"
         assert qa["summary"] == {"pole": "Fam1", "p2": "Fam2", "gap": 0.128} and qa["weekend"] is False
         assert qa["race"]["round"] == 1
-        # у пилота, которого ещё нет в зачёте, всё равно должна быть карточка
-        async def extra_drivers(): return [drv(1), drv(9)]
-        f1.get_season_drivers = extra_drivers
+        # резервные и тестовые пилоты из списка «пилотов сезона» в зачёт попадать не должны
+        async def reserve_drivers(): return [drv(1), drv(9), drv(10)]
+        f1.get_season_drivers = reserve_drivers
         st = await (await client.get("/api/standings/drivers", headers=hdr(1))).json()
-        assert [r["id"] for r in st["rows"]][-1] == "d9" and len(st["rows"]) == 7 and st["rows"][-1]["pos"] is None
+        assert [r["id"] for r in st["rows"]] == [f"d{i}" for i in range(1, 7)], st["rows"]
         f1.get_season_drivers = FakeF1.get_season_drivers.__get__(f1)
         print("data ok")
 
@@ -326,7 +330,7 @@ async def main():
     assert {uid for uid, _ in texts} == {10, 11}, "выключенные уведомления не получают сообщений"
     assert any("Квалификация" in text and "через час" in text for uid, text in texts if uid == 10)
     assert any("Qualifying" in text and "in 1 hour" in text for uid, text in texts if uid == 11)
-    assert any("results" in text for uid, text in texts if uid == 11), "итоги свежей гонки"
+    assert any("<b>Race</b>" in text and "Winner:" in text for uid, text in texts if uid == 11), "итоги свежей гонки"
     count = len(sent)
     await n.tick(NOW + timedelta(seconds=30))
     assert len(sent) == count, "повторов быть не должно"
@@ -347,20 +351,17 @@ async def main():
     f1b.quali["2026:2"] = dict(f1b.future, QualifyingResults=notimes)
     before = len(sent)
     q_dt = parse_dt(f1b.future["Qualifying"])
-    await n.tick(q_dt + timedelta(minutes=40))
+    await n.tick(q_dt + timedelta(minutes=65))  # квалификация закончилась, но времён в источнике ещё нет
     assert len(sent) == before, "без времён рассылки быть не должно"
     f1b.quali["2026:2"] = dict(f1b.future, QualifyingResults=QUALI)
-    await n.tick(q_dt + timedelta(minutes=45))
+    await n.tick(q_dt + timedelta(minutes=70))
     new = sent[before:]
     assert {u for u, _, _ in new} == {10, 11}, new
     ru = next(x for u, _, x in new if u == 10)
     en = next(x for u, _, x in new if u == 11)
-    assert "Итоги: Квалификация" in ru and "всего в 0.128 сек" in ru and "<code>01</code>" in ru and "Итоговый протокол" in ru
-    assert "Results: Qualifying" in en and "just 0.128s behind" in en and "+0.480" in en
-    png10, cap10 = photos[10]
-    assert png10[:8] == b"\x89PNG\r\n\x1a\n" and "всего в 0.128 сек" in cap10 and len(cap10) < 1024
-    assert photos[11][0][:8] == b"\x89PNG\r\n\x1a\n" and "just 0.128s behind" in photos[11][1]
-    await n.tick(q_dt + timedelta(minutes=60))
+    assert "<b>Квалификация</b> — Test GP 2" in ru and "Поул:" in ru and "1:21.695" in ru and "(+0.128)" in ru
+    assert "<b>Qualifying</b> — Test GP 2" in en and "Pole:" in en and "(+0.480)" in en
+    await n.tick(q_dt + timedelta(minutes=90))
     assert len(sent) == before + 2, "повторной рассылки быть не должно"
     print("notifier ok")
 

@@ -22,14 +22,21 @@ log = logging.getLogger(__name__)
 COMMANDS = {
     "en": [
         ("start", "Start the bot"), ("app", "Open the mini app"), ("menu", "Main menu"),
-        ("next", "Next Grand Prix"), ("results", "Latest results"), ("quali", "Qualifying results"),
+        ("next", "Next Grand Prix"), ("results", "Latest results"), ("quali", "Qualifying results"), ("calendar", "Calendar sync"),
         ("standings", "Driver standings"), ("constructors", "Constructor standings"),
         ("driver", "Driver card"), ("lang", "Change language"),
         ("notify", "Reminders on/off"), ("help", "All commands"), ("about", "About"),
     ],
+    "uz": [
+        ("start", "Botni ishga tushirish"), ("app", "Mini-ilovani ochish"), ("menu", "Bosh menyu"),
+        ("next", "Keyingi Gran-pri"), ("results", "Oxirgi natijalar"), ("quali", "Kvalifikatsiya natijalari"),
+        ("calendar", "Kalendarni telefonga qo'shish"), ("standings", "Pilotlar chempionati"),
+        ("constructors", "Konstruktorlar kubogi"), ("driver", "Pilot kartochkasi"), ("lang", "Tilni o'zgartirish"),
+        ("notify", "Eslatmalar yoqish/o'chirish"), ("help", "Barcha buyruqlar"), ("about", "Bot haqida"),
+    ],
     "ru": [
         ("start", "Запустить бота"), ("app", "Открыть мини-приложение"), ("menu", "Главное меню"),
-        ("next", "Следующий Гран-при"), ("results", "Последние результаты"), ("quali", "Итоги квалификации"),
+        ("next", "Следующий Гран-при"), ("results", "Последние результаты"), ("quali", "Итоги квалификации"), ("calendar", "Календарь в телефон"),
         ("standings", "Личный зачёт"), ("constructors", "Кубок конструкторов"),
         ("driver", "Карточка пилота"), ("lang", "Сменить язык"),
         ("notify", "Напоминания вкл/выкл"), ("help", "Все команды"), ("about", "О боте"),
@@ -42,6 +49,9 @@ async def setup_bot(bot: Bot):
         await bot.set_my_commands([BotCommand(command=c, description=d) for c, d in COMMANDS["en"]])
         await bot.set_my_commands(
             [BotCommand(command=c, description=d) for c, d in COMMANDS["ru"]], language_code="ru"
+        )
+        await bot.set_my_commands(
+            [BotCommand(command=c, description=d) for c, d in COMMANDS["uz"]], language_code="uz"
         )
         if config.WEBAPP_URL:
             await bot.set_chat_menu_button(

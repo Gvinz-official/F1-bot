@@ -11,8 +11,7 @@
 /* ---------- нижняя навигация ---------- */
 #tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  background: color-mix(in srgb, var(--surface) 86%, transparent); border-top: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  background: var(--surface); border-top: 1px solid var(--line);
   padding-bottom: var(--safe-bottom);
 }
 #tabbar .inner { display: flex; max-width: var(--content-w); margin: 0 auto; }
@@ -163,7 +162,7 @@ button.row:active, a.row:active { background: var(--surface); }
 .sk-row { display: flex; align-items: center; gap: var(--sp-md); min-height: 56px; border-bottom: 1px solid var(--line); }
 .sk-row .sk:nth-child(1) { width: 24px; } .sk-row .sk:nth-child(2) { flex: 1; height: 18px; } .sk-row .sk:nth-child(3) { width: 40px; }
 .sk-block { height: 150px; border-radius: var(--r-card); }
-.offline { display: flex; align-items: center; gap: var(--sp-sm); padding: var(--sp-sm) var(--sp-lg); background: var(--yellow-soft); color: var(--yellow); font-size: var(--fs-caption); font-weight: 600; border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
+.offline { display: flex; align-items: center; gap: var(--sp-sm); padding: var(--sp-sm) var(--sp-lg); background: var(--yellow-soft); color: var(--yellow); font-size: var(--fs-caption); font-weight: 600; border-bottom: 1px solid var(--line); }
 .offline .i { width: 16px; height: 16px; }
 .notice { padding: var(--sp-md) var(--sp-lg); border: 1px solid var(--line); border-left: 3px solid var(--yellow); border-radius: var(--r-btn); color: var(--muted); }
 

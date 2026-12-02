@@ -15,7 +15,7 @@ PAGES.profile = async function (rid) {
   S.me = me;
   S.lang = me.lang;
   const tz = userTz() || me.tz || dash;
-  const langSeg = seg("lang", [["en", "English"], ["ru", "Русский"]], me.lang);
+  const langSeg = seg("lang", [["en", "English"], ["ru", "Русский"], ["uz", "O'zbekcha"]], me.lang);
   const dots = Array.from({ length: 7 }, (_, i) => `<i class="${i < Math.min(me.streak, 7) ? "on" : ""}"></i>`).join("");
   const stat = (v, l, cls) => `<div class="pf-stat${cls ? " " + cls : ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
   const html = `<section class="pf-hero"><span class="pf-avatar" aria-hidden="true">${esc((me.name || "?").slice(0, 1).toUpperCase())}</span>

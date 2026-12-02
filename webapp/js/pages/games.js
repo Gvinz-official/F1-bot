@@ -1,6 +1,8 @@
 "use strict";
 /* Игры на виртуальные монеты: ставки, дуэли, «Огни погасли», рейтинги. Логика перенесена без изменений. */
 
+const disclaimerHtml = () => `<aside class="disclaimer" role="note"><b>${esc(t("disc_title"))}</b><span>${esc(t("disc_text"))}</span></aside>`;
+
 const walletHtml = () => `<div class="wallet"><span class="t-cap">${esc(t("coins"))}</span><span class="big">${esc(fmt(S.me.coins))}</span></div>`;
 
 PAGES.games = async function (rid) {
@@ -9,7 +11,7 @@ PAGES.games = async function (rid) {
   const tabs = ["bets", "duels", "start", "top"];
   const head = seg("play-tab", tabs.map((k) => [k, t(k)]), S.playTab);
   let body = "";
-  if (S.playTab === "bets" || S.playTab === "duels") body = await playBetsHtml();
+  if (S.playTab === "bets" || S.playTab === "duels") body = disclaimerHtml() + (await playBetsHtml());
   else if (S.playTab === "start") body = reactionHtml();
   else body = await topHtml();
   if (!setView(`<div class="tight">${walletHtml()}</div><div class="tight">${head}</div><div>${body}</div><p class="fine">${esc(t("virtual_note"))}</p>`, rid)) return;
@@ -79,7 +81,8 @@ function stakeSheet() {
     <div class="chips">${amounts.map((a) => `<button class="chip" data-act="stake-chip" data-v="${a}" aria-pressed="${s.amount === a}">${a}</button>`).join("")}</div>
     <label class="t-cap" for="stake-input" style="display:block;margin-top:12px">${esc(t("stake"))} (${lim.min_bet}–${max})</label>
     <input id="stake-input" class="input" type="number" inputmode="numeric" min="${lim.min_bet}" max="${max}" value="${s.amount}" style="margin:6px 0 12px">
-    <p class="t-cap" style="margin-bottom:16px">${esc(t("payout"))}: <b id="payout-preview" class="mono" style="color:var(--text)">${esc(fmt(Math.floor(s.amount * s.odds)))}</b></p>
+    <p class="t-cap" style="margin-bottom:12px">${esc(t("payout"))}: <b id="payout-preview" class="mono" style="color:var(--text)">${esc(fmt(Math.floor(s.amount * s.odds)))}</b></p>
+    <p class="fine disc-short" style="margin-bottom:12px">${esc(t("disc_short"))}</p>
     <button class="btn" data-act="place-bet" id="place-btn">${esc(t("place_bet"))}</button>`;
 }
 

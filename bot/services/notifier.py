@@ -8,9 +8,10 @@ import html
 import logging
 from datetime import datetime, timedelta, timezone
 
+from bot import config
 from bot.config import DEFAULT_TIMEZONE
 from bot.i18n import t
-from bot.services import card, quali
+from bot.services import fans, ics, quali, sessionmsg
 from bot.services.game import settle_pending
 from bot.utils.dates import format_dt, parse_dt, race_sessions
 
@@ -19,7 +20,10 @@ log = logging.getLogger(__name__)
 REMIND_SESSIONS = ("sprint_quali", "sprint", "quali", "race")
 TICK_SECONDS = 60
 LIVE_WINDOW = timedelta(minutes=10)      # «стартует сейчас» не позже чем через 10 минут
-RESULTS_WINDOW = timedelta(hours=48)     # итоги шлём только по свежим гонкам
+RESULT_SESSIONS = ("fp1", "fp2", "fp3", "sprint", "quali", "race")
+# сколько после старта сессии ещё ждём итоги: практики быстро теряют ценность, гонку ждём дольше
+RESULT_WINDOWS = {"fp1": timedelta(hours=12), "fp2": timedelta(hours=12), "fp3": timedelta(hours=12),
+                  "sprint": timedelta(hours=36), "quali": timedelta(hours=36), "race": timedelta(hours=48)}
 
 
 class Notifier:
@@ -55,9 +59,8 @@ class Notifier:
     async def tick(self, now=None):
         now = now or datetime.now(timezone.utc)
         await self._reminders(now)
-        await self._quali_results(now)
+        await self._session_results(now)
         await self._settle(now)
-        await self._results(now)
 
     # ---------- напоминания ----------
     async def _reminders(self, now):
@@ -101,28 +104,68 @@ class Notifier:
             await self.send(user["id"], build(user["lang"], tz), user["lang"], **more)
             await asyncio.sleep(0.05)  # ~20 сообщений в секунду, лимит Telegram — 30
 
-    # ---------- итоги квалификации ----------
-    async def _quali_results(self, now):
-        race = await self.f1.get_next_race()
-        if not race:
+    # ---------- итоги сессий: практики, спринт, квалификация, гонка ----------
+    @staticmethod
+    def _results_marker(race, key):
+        base = f"{race['season']}:{race['round']}"
+        return {"quali": f"{base}:quali_results", "race": f"{base}:results"}.get(key, f"{base}:{key}_results")
+
+    async def _session_data(self, race, key):
+        """(строки для сообщения, исходные данные) или None, если итогов ещё нет."""
+        season, rnd = race["season"], race["round"]
+        if key == "quali":
+            data = await self.f1.get_qualifying_race(season, rnd)
+            return (sessionmsg.rows_from_quali(data["QualifyingResults"]), data["QualifyingResults"]) if data else None
+        if key in ("race", "sprint"):
+            field = "Results" if key == "race" else "SprintResults"
+            data = await (self.f1.get_race_results(season, rnd) if key == "race" else self.f1.get_sprint_results(season, rnd))
+            results = (data or {}).get(field)
+            return (sessionmsg.rows_from_race(results), results) if results else None
+        rows = await self.f1.get_practice_rows(season, rnd, key)
+        return (rows, None) if rows else None
+
+    async def _session_results(self, now):
+        """Итоги каждой завершившейся сессии. Шлём только когда в источнике уже есть времена:
+        пока их нет, ничего не отправляем и не отмечаем, проверим снова на следующем тике."""
+        for race in await self.f1.get_schedule():
+            for key, start in race_sessions(race):
+                if key not in RESULT_SESSIONS:
+                    continue
+                ended = start + timedelta(minutes=ics.DURATION.get(key, 60))
+                if not (ended <= now < start + RESULT_WINDOWS[key]):
+                    continue
+                marker = self._results_marker(race, key)
+                if marker in self._seen:
+                    continue
+                data = await self._session_data(race, key)
+                if not data or not sessionmsg.has_times(data[0]):
+                    continue
+                if not await self._first_time(marker):
+                    continue
+                rows, raw = data
+                name = race["raceName"]
+                await self._broadcast(lambda lang, tz, k=key, n=name, r=rows: sessionmsg.format_message(lang, k, n, r))
+                await self._fan_session(race, key, raw)
+
+    async def _fan_session(self, race, key, raw):
+        base = f"{race['season']}:{race['round']}"
+        if key == "quali" and raw:
+            rows = {r["id"]: r for r in quali.build_rows(raw)}
+            await self._fan_notes(f"{base}:fan_quali", lambda lang, d: fans.quali_note(lang, rows[d]) if d in rows else None)
+        elif key == "race" and raw:
+            by_driver = {r["Driver"]["driverId"]: r for r in raw}
+            await self._fan_notes(f"{base}:fan_race", lambda lang, d: fans.race_note(lang, by_driver[d]) if d in by_driver else None)
+
+    # ---------- любимые пилоты ----------
+    async def _fan_notes(self, marker, note_for):
+        """Личное сообщение каждому, кто выбрал любимого пилота. note_for(lang, driver_id) -> текст или None."""
+        if not await self._first_time(marker):
             return
-        q_dt, race_dt = parse_dt(race.get("Qualifying")), parse_dt(race)
-        if q_dt is None or not (q_dt + timedelta(minutes=30) <= now < (race_dt or q_dt + timedelta(days=3))):
-            return
-        marker = f"{race['season']}:{race['round']}:quali_results"
-        if marker in self._seen:
-            return
-        data = await self.f1.get_qualifying_race(race["season"], race["round"])
-        # Рассылаем только когда есть времена: иначе придёт пустой протокол и второй раз уже не отправится
-        if not data or not quali.has_times(data["QualifyingResults"]) or not await self._first_time(marker):
-            return
-        name, results = data["raceName"], data["QualifyingResults"]
-        # картинка для каждого языка рисуется один раз; при сбое останется обычный текст
-        cards = {lang: await asyncio.to_thread(card.render_safe, lang, name, results) for lang in ("en", "ru")}
-        await self._broadcast(
-            lambda lang, tz: quali.build_text(lang, name, results),
-            lambda lang: {"photo": cards.get(lang), "caption": quali.caption(lang, name, results)},
-        )
+        for fan in await self.db.favorite_fans():
+            text = note_for(fan["lang"], fan["fav_driver"])
+            if text:
+                await self.send(fan["id"], text, fan["lang"])
+                await asyncio.sleep(0.05)
 
     # ---------- ставки ----------
     async def _settle(self, now):
@@ -156,26 +199,3 @@ class Notifier:
             )
             await self.send(user["id"], text, lang)
             await asyncio.sleep(0.05)
-
-    # ---------- итоги гонки ----------
-    async def _results(self, now):
-        last = await self.f1.get_last_results()
-        if not last or not last.get("Results"):
-            return
-        race_dt = parse_dt(last)
-        if race_dt is None or not (race_dt <= now < race_dt + RESULTS_WINDOW):
-            return
-        marker = f"{last['season']}:{last['round']}:results"
-        if not await self._first_time(marker):
-            return
-        top = [r["Driver"]["familyName"] for r in last["Results"][:3]]
-        top += ["—"] * (3 - len(top))
-
-        def build(lang, tz):
-            return t(
-                lang, "notif_results",
-                race=html.escape(last["raceName"]),
-                p1=html.escape(top[0]), p2=html.escape(top[1]), p3=html.escape(top[2]),
-            )
-
-        await self._broadcast(build)

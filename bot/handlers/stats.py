@@ -8,7 +8,8 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile, Message
 
 from bot.i18n import DIVIDER, t
-from bot.services import card, quali
+from bot.keyboards.menu import quali_card_menu
+from bot.services import card, quali, sessionmsg
 from bot.services.f1_client import F1Client
 
 log = logging.getLogger(__name__)
@@ -45,12 +46,7 @@ async def build_results_text(f1: F1Client, lang):
     race = await f1.get_last_results()
     if race is None:
         return t(lang, "results_empty")
-    lines = [f"🏁 <b>{html.escape(race['raceName'])}</b>", DIVIDER]
-    for row in race["Results"][:10]:
-        driver = html.escape(row["Driver"]["familyName"])
-        team = html.escape(row["Constructor"]["name"])
-        lines.append(f"<b>{row['position']}. {driver} </b><i>( {team} )</i><b> - </b> {row['points']}")
-    return "\n".join(lines)
+    return sessionmsg.format_message(lang, "race", race["raceName"], sessionmsg.rows_from_race(race["Results"]))
 
 
 async def build_driver_text(f1: F1Client, query: str, lang):
@@ -92,20 +88,31 @@ async def driver_command(message: Message, command: CommandObject, f1: F1Client,
 
 
 async def send_quali(message: Message, f1: F1Client, lang):
-    """Итоги квалификации: картинкой-карточкой, а если не вышло, обычным текстом."""
+    """Итоги квалификации текстом (флаги, цвета команд, времена); картинка по кнопке."""
+    race = await f1.get_latest_qualifying()
+    if race is None:
+        await message.answer(t(lang, "quali_empty"))
+        return
+    rows = sessionmsg.rows_from_quali(race["QualifyingResults"])
+    await message.answer(sessionmsg.format_message(lang, "quali", race["raceName"], rows), reply_markup=quali_card_menu(lang))
+
+
+async def send_quali_card(message: Message, f1: F1Client, lang):
+    """Та же квалификация картинкой-карточкой."""
     race = await f1.get_latest_qualifying()
     if race is None:
         await message.answer(t(lang, "quali_empty"))
         return
     name, results = race["raceName"], race["QualifyingResults"]
     png = await asyncio.to_thread(card.render_safe, lang, name, results)
-    if png:
-        try:
-            await message.answer_photo(BufferedInputFile(png, "quali.png"), caption=quali.caption(lang, name, results))
-            return
-        except TelegramAPIError as e:
-            log.warning("Картинку не приняли (%s), шлём текстом", e)
-    await message.answer(quali.build_text(lang, name, results))
+    if not png:
+        await message.answer(quali.build_text(lang, name, results))
+        return
+    try:
+        await message.answer_photo(BufferedInputFile(png, "quali.png"), caption=quali.caption(lang, name, results))
+    except TelegramAPIError as e:
+        log.warning("Картинку не приняли (%s), шлём текстом", e)
+        await message.answer(quali.build_text(lang, name, results))
 
 
 @router.message(Command("quali", "qualifying"))

@@ -25,7 +25,8 @@ PAGES.cal = async function (rid) {
       <span class="who"><b>${esc(r.name)}</b><span>${esc(r.place)}, ${esc(r.country)}</span></span>
       <span class="dates">${esc(fmtRange(r))}<br>${statusBadgeFor(st)}</span>${icon("right", "chev")}</button>`;
   }).join("");
-  if (!setView(`<div class="list">${rows}</div>`, rid)) return;
+  const sync = `<div class="tight"><button class="btn secondary" data-act="cal-sync" style="margin-bottom:12px">${icon("cal")}<span>${esc(t("cal_sync"))}</span></button></div>`;
+  if (!setView(`${sync}<div class="list">${rows}</div>`, rid)) return;
   const next = $("[data-next]");
   if (next) next.scrollIntoView({ block: "center" });
 };

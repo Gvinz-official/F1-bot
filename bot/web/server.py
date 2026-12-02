@@ -18,8 +18,8 @@ from bot.config import (
     REACTION_DAILY_CAP,
     WEBAPP_DIR,
 )
-from bot.services import game, quali, results as result_rows
-from bot.services.models import driver_info, norm_constructor, norm_result, norm_standing
+from bot.services import game, ics, quali, results as result_rows, title as title_calc
+from bot.services.models import norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
 from bot.web.auth import validate_init_data
 
@@ -269,6 +269,48 @@ async def api_favorite(request):
     return ok(out)
 
 
+async def api_title(request):
+    """Борьба за титул: кто ещё может стать чемпионом по оставшимся очкам."""
+    app = request.app
+    kind = request.query.get("kind", "drivers")
+    if kind not in ("drivers", "teams"):
+        return err("bad_request")
+    f1 = app[F1]
+    if kind == "drivers":
+        rows = await load_standings(app)
+    else:
+        rows = [norm_constructor(r) for r in await f1.get_constructor_standings()]
+    schedule = await f1.get_schedule()
+    st_round = getattr(f1, "standings_round", None)  # оставшиеся этапы считаем от последнего учтённого в зачёте
+    now = datetime.now(timezone.utc)
+    left = [r for r in schedule if (int(r["round"]) > st_round if st_round else not race_view(r, now)["done"])]
+    sprints = sum(1 for r in left if r.get("Sprint") or r.get("SprintQualifying") or r.get("SprintShootout"))
+    return ok(title_calc.title_fight(rows, len(left), sprints, kind))
+
+
+async def api_progress(request):
+    kind = request.query.get("kind", "drivers")
+    top = request.query.get("top", "6")
+    if kind not in ("drivers", "teams") or not top.isdigit():
+        return err("bad_request")
+    data = await request.app[F1].get_points_progress()
+    return ok({"rounds": data["rounds"], "series": data[kind][: max(1, min(int(top), 22))]})
+
+
+async def calendar_ics(request):
+    """Календарь сезона для подписки. Открытый адрес: календарные приложения не умеют авторизацию."""
+    lang = request.query.get("lang", "en")
+    if lang not in LANGS:
+        lang = "en"
+    alarm = request.query.get("alarm", "30")
+    alarm = int(alarm) if alarm.isdigit() and int(alarm) <= 1440 else 30
+    body = ics.build_ics(await request.app[F1].get_schedule(), lang, alarm)
+    return web.Response(
+        text=body, content_type="text/calendar", charset="utf-8",
+        headers={"Content-Disposition": 'inline; filename="f1.ics"'},
+    )
+
+
 async def api_calendar(request):
     f1 = request.app[F1]
     now = datetime.now(timezone.utc)
@@ -305,20 +347,9 @@ async def api_qualifying(request):
 
 
 async def api_standings_drivers(request):
-    """Зачёт плюс пилоты сезона, которых в зачёте ещё нет (например, дебютанты или замены):
-    так у каждого пилота есть карточка."""
-    app = request.app
-    rows = await load_standings(app)
-    try:
-        known = {r["id"] for r in rows}
-        for d in await app[F1].get_season_drivers():
-            if d["driverId"] not in known:
-                info = driver_info(d)
-                info.update({"pos": None, "team": "", "team_id": "", "points": 0, "wins": 0})
-                rows.append(info)
-    except (httpx.HTTPError, KeyError):
-        pass
-    return ok({"rows": rows})
+    """Только пилоты из зачёта, то есть те, кто стартовал в гонках сезона.
+    Список «пилотов сезона» не годится: в него входят резервные и тестовые пилоты."""
+    return ok({"rows": await load_standings(request.app)})
 
 
 async def api_standings_teams(request):
@@ -534,6 +565,9 @@ def create_app(token, db, f1, bot_username=""):
     r.add_post("/api/settings", api_settings)
     r.add_post("/api/daily", api_daily)
     r.add_get("/api/favorite", api_favorite)
+    r.add_get("/api/title", api_title)
+    r.add_get("/api/progress", api_progress)
+    r.add_get("/calendar.ics", calendar_ics)
     r.add_get("/api/calendar", api_calendar)
     r.add_get("/api/last", api_last)
     r.add_get("/api/qualifying", api_qualifying)

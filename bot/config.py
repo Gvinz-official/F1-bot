@@ -34,7 +34,7 @@ OPENF1_TOKEN = (os.getenv("OPENF1_TOKEN") or "").strip()
 
 DEFAULT_TIMEZONE = "Asia/Tashkent"
 DEFAULT_LANG = "en"
-LANGS = ("en", "ru")
+LANGS = ("en", "ru", "uz")
 
 # --- виртуальная экономика (реальных денег в боте нет) ---
 START_COINS = 1000

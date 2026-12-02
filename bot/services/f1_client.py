@@ -13,10 +13,10 @@ from bot.config import (
     HTTP_RETRIES,
     HTTP_TIMEOUT,
 )
-from bot.services import quali
+from bot.services import progress, quali, sessionmsg
 from bot.services.openf1 import OpenF1Client
 from bot.utils.cache import cached
-from bot.utils.dates import parse_dt
+from bot.utils.dates import parse_dt, race_sessions
 
 log = logging.getLogger(__name__)
 
@@ -145,6 +145,34 @@ class F1Client:
         races = data["RaceTable"]["Races"]
         return races[0] if races and races[0].get("SprintResults") else None
 
+    @cached(ttl=CACHE_TTL_SHORT)
+    async def get_practice_rows(self, season, rnd, key):
+        """Итоги практики. Jolpica их не публикует, поэтому берём из OpenF1, а имена, флаги и команды из зачёта
+        (пилоты сопоставляются по номеру). None, если данных ещё нет или источник недоступен."""
+        names = {"fp1": "Practice 1", "fp2": "Practice 2", "fp3": "Practice 3"}
+        try:
+            sched = next((r for r in await self.get_schedule()
+                          if str(r["season"]) == str(season) and int(r["round"]) == int(rnd)), None)
+            start = dict(race_sessions(sched)).get(key) if sched else None
+            if start is None or key not in names:
+                return None
+            rows = await self._openf1.session_rows(int(season), names[key], start)
+            if not rows:
+                return None
+            by_number = {}
+            for r in await self.get_standings():
+                d, c = r["Driver"], (r.get("Constructors") or [{}])[-1]
+                number = str(d.get("permanentNumber") or "")
+                if number.isdigit():
+                    by_number[int(number)] = {
+                        "id": d["driverId"], "given": d["givenName"], "family": d["familyName"],
+                        "nat": d.get("nationality", ""), "team_id": c.get("constructorId", ""), "team": c.get("name", ""),
+                    }
+            return sessionmsg.rows_from_practice(rows, by_number) or None
+        except Exception as e:  # практика не должна ломать остальное
+            log.warning("Итоги практики недоступны: %s", e)
+            return None
+
     # ---------- OpenF1: живые данные и фото ----------
     @cached(ttl=5)
     async def get_live(self):
@@ -160,6 +188,7 @@ class F1Client:
         lists = data["StandingsTable"]["StandingsLists"]
         if not lists:
             return []
+        self.standings_round = _to_int(lists[0].get("round"))  # после какого этапа посчитан зачёт
         return lists[0]["DriverStandings"]
 
     @cached(ttl=CACHE_TTL_SHORT)
@@ -168,6 +197,7 @@ class F1Client:
         lists = data["StandingsTable"]["StandingsLists"]
         if not lists:
             return []
+        self.standings_round = _to_int(lists[0].get("round"))
         return lists[0]["ConstructorStandings"]
 
     @cached(ttl=CACHE_TTL_LONG)
@@ -190,6 +220,33 @@ class F1Client:
             if str(q.get("position")) == "1"
         )
         return {"podiums": podiums, "poles": poles}
+
+    async def _paged_races(self, path, field):
+        """Все этапы сезона из постраничного ответа: {номер этапа: гонка с объединёнными результатами}."""
+        out, offset = {}, 0
+        while offset < 5000:
+            data = await self._get(f"{path}?limit=100&offset={offset}")
+            races = data["RaceTable"]["Races"]
+            for race in races:
+                rnd = int(race["round"])
+                if rnd in out:
+                    out[rnd][field] = out[rnd][field] + race.get(field, [])
+                else:
+                    out[rnd] = dict(race, **{field: list(race.get(field, []))})
+            offset += 100
+            if not races or offset >= (_to_int(data.get("total"), 0) or 0):
+                break
+        return out
+
+    @cached(ttl=CACHE_TTL_LONG // 2)
+    async def get_points_progress(self):
+        """Накопленные очки пилотов и команд по этапам (для графика)."""
+        races = await self._paged_races("/current/results.json", "Results")
+        try:
+            sprints = await self._paged_races("/current/sprint.json", "SprintResults")
+        except httpx.HTTPError:
+            sprints = {}
+        return progress.build_progress(races, sprints)
 
     # ---------- карьера ----------
     @cached(ttl=CACHE_TTL_DAY)

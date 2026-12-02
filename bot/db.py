@@ -54,7 +54,7 @@ SCHEMA = [
 ]
 
 MIGRATE_COLUMNS = ("fav_driver", "fav_team")  # колонки, добавленные после первого релиза
-RU_LIKE = {"ru", "uk", "be", "uz", "kk", "ky", "tg", "hy", "az"}
+RU_LIKE = {"ru", "uk", "be", "kk", "ky", "tg", "hy", "az"}  # uz теперь отдельный язык
 
 
 def _now():
@@ -165,7 +165,8 @@ class _Store:
         with self._db.tx() as c:
             row = c.one("SELECT * FROM users WHERE id=?", (user_id,))
             if row is None:
-                lang = "ru" if (language_code or "").split("-")[0] in RU_LIKE else DEFAULT_LANG
+                code = (language_code or "").split("-")[0]
+                lang = "uz" if code == "uz" else ("ru" if code in RU_LIKE else DEFAULT_LANG)
                 c.run(
                     "INSERT INTO users(id,name,username,lang,coins,created_at) VALUES(?,?,?,?,?,?) "
                     "ON CONFLICT DO NOTHING",
@@ -192,6 +193,11 @@ class _Store:
             raise ValueError(field)
         with self._db.tx() as c:
             c.run(f"UPDATE users SET {field}=? WHERE id=?", (value or None, user_id))
+
+    def favorite_fans(self):
+        """Болельщики с включёнными уведомлениями: кто какого пилота выбрал."""
+        with self._db.tx() as c:
+            return c.all("SELECT id, lang, tz, fav_driver FROM users WHERE notify=1 AND fav_driver IS NOT NULL")
 
     def set_notify(self, user_id, value):
         with self._db.tx() as c:

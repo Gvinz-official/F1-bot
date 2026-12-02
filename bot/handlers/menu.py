@@ -6,6 +6,7 @@ from bot.handlers.races import build_next_text
 from bot.handlers.stats import (
     build_constructors_text,
     send_quali,
+    send_quali_card,
     build_results_text,
     build_standings_text,
 )
@@ -44,6 +45,12 @@ async def results_callback(callback: CallbackQuery, f1: F1Client, lang: str):
 @router.callback_query(MenuCallback.filter(F.action == "quali"))
 async def quali_callback(callback: CallbackQuery, f1: F1Client, lang: str):
     await send_quali(callback.message, f1, lang)  # новое сообщение: фото нельзя подменить правкой текста
+    await callback.answer()
+
+
+@router.callback_query(MenuCallback.filter(F.action == "quali_card"))
+async def quali_card_callback(callback: CallbackQuery, f1: F1Client, lang: str):
+    await send_quali_card(callback.message, f1, lang)
     await callback.answer()
 
 

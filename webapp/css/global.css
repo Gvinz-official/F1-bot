@@ -1,6 +1,14 @@
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { -webkit-text-size-adjust: 100%; }
-html { background: var(--bg); }
+/* Градиент рисуется один раз на первом экране и прокручивается вместе со страницей: никаких
+   закреплённых слоёв и размытия, они мерцают в окне Telegram Desktop. */
+html {
+  background:
+    radial-gradient(135% 60% at 100% -6%, var(--glow-1), transparent 66%) 0 0 / 100% var(--tg-vh) no-repeat,
+    radial-gradient(105% 54% at -16% 24%, var(--glow-2), transparent 68%) 0 0 / 100% var(--tg-vh) no-repeat,
+    radial-gradient(95% 50% at 50% 108%, var(--glow-3), transparent 66%) 0 0 / 100% var(--tg-vh) no-repeat,
+    var(--bg);
+}
 html, body { margin: 0; color: var(--text); }
 body {
   font-family: var(--font-ui);
@@ -9,15 +17,6 @@ body {
   overscroll-behavior-y: none;
   overflow-x: hidden;
   min-height: var(--tg-vh);
-}
-/* Градиент рисуется один раз на закреплённом слое: так он не перерисовывается при прокрутке
-   (background-attachment: fixed на iPhone не работает и нагружает прокрутку). */
-body::before {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(135% 60% at 100% -6%, var(--glow-1), transparent 66%),
-    radial-gradient(105% 54% at -16% 24%, var(--glow-2), transparent 68%),
-    radial-gradient(95% 50% at 50% 108%, var(--glow-3), transparent 66%);
 }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
@@ -44,8 +43,7 @@ svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor;
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-sm);
   min-height: calc(var(--topbar-h) + var(--safe-top) + var(--tg-content-top));
   padding: calc(var(--safe-top) + var(--tg-content-top)) var(--sp-sm) 0 var(--sp-lg);
-  background: color-mix(in srgb, var(--bg) 72%, transparent); border-bottom: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  background: var(--bg); border-bottom: 1px solid var(--line);
 }
 #view {
   padding: var(--sp-lg) var(--sp-lg) calc(var(--nav-h) + var(--safe-bottom) + var(--sp-xl));
