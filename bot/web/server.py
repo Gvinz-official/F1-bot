@@ -1,5 +1,6 @@
 """aiohttp-сервер: отдаёт мини-приложение (webapp/) и JSON API для него."""
 import asyncio
+import html
 import json
 import logging
 import random
@@ -13,9 +14,15 @@ from aiohttp import web
 
 from bot.config import (
     DEV_MODE,
+    FEEDBACK_MAX,
+    FEEDBACK_MIN,
+    FEEDBACK_PER_DAY,
     LANGS,
     MAX_BET,
     MIN_BET,
+    RATE_LIMIT_ANON,
+    RATE_LIMIT_READ,
+    RATE_LIMIT_WRITE,
     REACTION_DAILY_CAP,
     SEASON_PICK_BASE,
     SEASON_PICK_MAX,
@@ -37,6 +44,7 @@ from bot.services.weather import WeatherClient
 from bot.services.models import norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
 from bot.web.auth import validate_init_data
+from bot.web.security import RateLimiter, add_security_headers, client_ip
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +56,10 @@ REACTION_TOKENS = web.AppKey("reaction_tokens", dict)
 SEND_PHOTO = web.AppKey("send_photo", object)
 WEATHER = web.AppKey("weather", object)
 SHARE_LAST = web.AppKey("share_last", dict)
+LIMIT_ANON = web.AppKey("limit_anon", RateLimiter)
+LIMIT_READ = web.AppKey("limit_read", RateLimiter)
+LIMIT_WRITE = web.AppKey("limit_write", RateLimiter)
+NOTIFY_ADMIN = web.AppKey("notify_admin", object)
 SHARE_COOLDOWN = 8  # секунд между отправками карточек одному человеку
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
@@ -171,6 +183,9 @@ async def auth_mw(request, handler):
     if not request.path.startswith("/api/"):
         return await handler(request)
     app = request.app
+    # сначала дешёвый лимит по адресу: перебор подписей и мусорный трафик отсекаются до разбора
+    if not app[LIMIT_ANON].allow(client_ip(request)):
+        return err("rate_limited", 429)
     header = request.headers.get("Authorization", "")
     user = None
     if header.startswith("tma "):
@@ -183,7 +198,11 @@ async def auth_mw(request, handler):
         user = {"id": dev_id, "first_name": f"Dev {dev_id}", "language_code": "en"}
     if not user:
         return err("unauthorized", 401)
-    name = " ".join(p for p in (user.get("first_name"), user.get("last_name")) if p)
+    # лимиты по подписанному Telegram ID: подделать нельзя, адрес для этого не нужен
+    uid = user["id"]
+    if not app[LIMIT_READ].allow(uid) or (request.method != "GET" and not app[LIMIT_WRITE].allow(uid)):
+        return err("rate_limited", 429)
+    name = " ".join(p for p in (user.get("first_name"), user.get("last_name")) if p)[:128]
     request["user"] = await app[DB].upsert_user(
         user["id"], name, user.get("username"), user.get("language_code")
     )
@@ -693,6 +712,33 @@ async def api_reaction_finish(request):
     return ok(result)
 
 
+# ---------- предложения ----------
+async def api_feedback(request):
+    """Предложение от пользователя: сохраняем в базу и пересылаем владельцу в Telegram."""
+    app, u = request.app, request["user"]
+    body = await read_json(request)
+    text = body.get("text")
+    if not isinstance(text, str):
+        return err("bad_request")
+    # убираем управляющие символы и лишние пробелы; пустое и слишком короткое не принимаем
+    text = "".join(ch for ch in text if ch in "\n\t" or ch.isprintable()).strip()
+    if len(text) < FEEDBACK_MIN:
+        return err("too_short")
+    if len(text) > FEEDBACK_MAX:
+        return err("too_long")
+    status, fid = await app[DB].add_feedback(u["id"], text, FEEDBACK_PER_DAY)
+    if status == "limit":
+        return err("feedback_limit", 429)
+    notify = app.get(NOTIFY_ADMIN)
+    if notify is not None:
+        who = html.escape(u["name"] or "?") + (f" @{html.escape(u['username'])}" if u.get("username") else "")
+        try:
+            await notify(f"💡 <b>Предложение #{fid}</b> от {who} (<code>{u['id']}</code>)\n\n{html.escape(text)}")
+        except Exception:
+            log.exception("Не удалось переслать предложение владельцу")  # в базе оно уже есть
+    return ok({"id": fid})
+
+
 # ---------- достижения ----------
 async def api_achievements(request):
     items, fresh = await achievements.refresh(request.app[DB], request["user"]["id"])
@@ -836,7 +882,7 @@ async def api_leaderboard(request):
     })
 
 
-def create_app(token, db, f1, bot_username="", send_photo=None, weather=None):
+def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, notify_admin=None):
     app = web.Application(middlewares=[errors_mw, auth_mw], client_max_size=64 * 1024)
     app[TOKEN] = token
     app[DB] = db
@@ -845,9 +891,15 @@ def create_app(token, db, f1, bot_username="", send_photo=None, weather=None):
     app[REACTION_TOKENS] = {}
     app[SHARE_LAST] = {}
     app[WEATHER] = weather or WeatherClient()
+    app[LIMIT_ANON] = RateLimiter(RATE_LIMIT_ANON, 60)
+    app[LIMIT_READ] = RateLimiter(RATE_LIMIT_READ, 60)
+    app[LIMIT_WRITE] = RateLimiter(RATE_LIMIT_WRITE, 60)
+    if notify_admin is not None:
+        app[NOTIFY_ADMIN] = notify_admin
     if send_photo is not None:
         app[SEND_PHOTO] = send_photo
     app.on_response_prepare.append(no_cache)
+    app.on_response_prepare.append(add_security_headers)
 
     r = app.router
     r.add_get("/", index)
@@ -890,5 +942,6 @@ def create_app(token, db, f1, bot_username="", send_photo=None, weather=None):
     r.add_get("/api/leagues/{id}", api_league)
     r.add_post("/api/leagues/{id}/leave", api_league_leave)
     r.add_post("/api/share", api_share)
+    r.add_post("/api/feedback", api_feedback)
     r.add_static("/static/", WEBAPP_DIR, show_index=False)
     return app

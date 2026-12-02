@@ -6,7 +6,7 @@ import time
 from operator import itemgetter
 from urllib.parse import parse_qsl
 
-MAX_AGE_SECONDS = 48 * 3600
+MAX_AGE_SECONDS = 24 * 3600  # подпись живёт сутки: украденный initData быстро протухает
 
 
 def validate_init_data(init_data, bot_token, now=None):

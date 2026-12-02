@@ -83,6 +83,12 @@ async def main():
     if not config.WEBAPP_URL:
         log.warning("WEBAPP_URL не задан: бот работает, но кнопки мини-приложения не показываются")
 
+    if config.DEV_MODE and (config.DATABASE_URL or config.RENDER_URL):
+        # DEV_MODE отключает проверку подписи Telegram: на публичном сервере это полный доступ всем
+        raise SystemExit("DEV_MODE=1 нельзя использовать на Render или с внешней базой Postgres. Уберите его из окружения.")
+    if not config.ADMIN_IDS:
+        log.info("ADMIN_IDS не задан: предложения пользователей сохраняются в базе, но в Telegram не пересылаются")
+
     bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
     db = Database(config.DATABASE_URL or config.DB_PATH)
     f1 = F1Client()
@@ -98,8 +104,16 @@ async def main():
     async def send(user_id, text, lang, photo=None, caption=None):
         await safe_send(bot, db, user_id, text, reply_markup=app_markup(lang), photo=photo, caption=caption)
 
+    async def notify_admin(text):
+        for admin_id in config.ADMIN_IDS:
+            try:
+                await bot.send_message(admin_id, text)
+            except Exception as e:  # владелец мог не запускать бота: это не ошибка пользователя
+                log.warning("Не удалось написать владельцу %s: %s", admin_id, e)
+
     me = await bot.get_me()
-    runner = web.AppRunner(create_app(config.BOT_TOKEN, db, f1, me.username or "", send_photo=send))
+    runner = web.AppRunner(create_app(config.BOT_TOKEN, db, f1, me.username or "", send_photo=send,
+                                      notify_admin=notify_admin if config.ADMIN_IDS else None))
     await runner.setup()
     await web.TCPSite(runner, config.WEB_HOST, config.WEB_PORT).start()
     log.info("Мини-приложение слушает http://%s:%s", config.WEB_HOST, config.WEB_PORT)

@@ -50,5 +50,15 @@ MAX_LEAGUE_MEMBERS = 30
 LEAGUE_NAME_MAX = 24
 MAX_BET = 500
 
+# --- безопасность и обратная связь ---
+# Telegram ID владельцев через запятую: им приходят предложения пользователей
+ADMIN_IDS = tuple(int(x) for x in (os.getenv("ADMIN_IDS") or "").replace(" ", "").split(",") if x.lstrip("-").isdigit())
+RATE_LIMIT_READ = 120        # запросов в минуту на пользователя
+RATE_LIMIT_WRITE = 30        # изменяющих запросов (POST) в минуту
+RATE_LIMIT_ANON = 30         # запросов в минуту с одного адреса без валидной подписи
+FEEDBACK_MIN = 10
+FEEDBACK_MAX = 1000
+FEEDBACK_PER_DAY = 3
+
 # --- мини-игра на реакцию ---
 REACTION_DAILY_CAP = 8       # сколько игр в день приносят монеты

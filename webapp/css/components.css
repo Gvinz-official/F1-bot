@@ -209,3 +209,6 @@ button.row:active, a.row:active { background: var(--surface); }
 .pick .no { width: 36px; color: var(--team, var(--muted)); font-size: 18px; font-weight: 600; }
 .pick .swatch { width: 30px; height: 18px; border-radius: 5px; background: var(--team, var(--line)); flex: none; }
 .pick .tick { color: var(--green); width: 20px; height: 20px; flex: none; }
+
+.textarea { width: 100%; padding: var(--sp-md); border-radius: var(--r-btn); border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; resize: vertical; min-height: 120px; }
+.textarea:focus { outline: 2px solid var(--red-hot); outline-offset: 1px; }

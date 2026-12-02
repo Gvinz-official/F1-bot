@@ -36,6 +36,7 @@ PAGES.profile = async function (rid) {
         <div class="setting"><div class="txt"><b>${esc(t("reminders"))}</b><span>${esc(t("reminders_sub"))}</span></div>
           <label class="switch"><input type="checkbox" data-act="notify" ${me.notify ? "checked" : ""} aria-label="${esc(t("reminders"))}"><span></span></label></div>
       </div></section>
+    <button class="btn secondary" data-act="fb-open">${esc(t("fb_btn"))}</button>
     ${me.invite_link ? `<button class="btn btn-grad" data-act="invite">${esc(t("invite"))}</button>` : ""}
     <button class="btn secondary" data-act="share" data-kind="profile">${esc(t("share_profile"))}</button>
     <section>${secHead(t("bet_history"))}
@@ -51,6 +52,29 @@ PAGES.notifications = async function (rid) {
   setView(`<section class="list" style="border-top:0"><div class="setting"><div class="txt"><b>${esc(t("reminders"))}</b><span>${esc(t("reminders_sub"))}</span></div>
       <label class="switch"><input type="checkbox" data-act="notify" ${me.notify ? "checked" : ""} aria-label="${esc(t("reminders"))}"><span></span></label></div></section>
     <p class="t-cap">${esc(t("notif_sub"))}</p>`, rid);
+};
+
+/* Предложения: текст уходит на сервер (проверка длины и лимитов там же) и владельцу в Telegram. */
+ACTIONS["fb-open"] = () => {
+  openSheet(`<h2 class="t-title" style="font-size:22px;margin-bottom:4px">${esc(t("fb_title"))}</h2>
+    <p class="t-cap" style="margin-bottom:12px">${esc(t("fb_sub"))}</p>
+    <textarea id="fb-text" class="textarea" maxlength="1000" rows="6" placeholder="${esc(t("fb_placeholder"))}"></textarea>
+    <button class="btn" style="margin-top:12px" data-act="fb-send">${esc(t("fb_send"))}</button>`);
+};
+ACTIONS["fb-send"] = async (el) => {
+  const box = $("#fb-text");
+  const text = box ? box.value.trim() : "";
+  if (text.length < 10) return toast(t("fb_short"), "bad");
+  el.disabled = true;
+  try {
+    await api("/api/feedback", { method: "POST", body: { text } });
+    closeSheet();
+    toast(t("fb_sent"), "good");
+  } catch (e) {
+    el.disabled = false;
+    const m = { too_short: "fb_short", too_long: "fb_long", feedback_limit: "fb_limit" }[e.code];
+    toast(m ? t(m) : errorMessage(e), "bad");
+  }
 };
 
 ACTIONS.open = (el) => push(el.dataset.page);

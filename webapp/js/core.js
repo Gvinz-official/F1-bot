@@ -145,6 +145,7 @@ function errorMessage(e) {
   if (e && e.code === "unauthorized") return t("err_unauthorized");
   if (e && e.code === "upstream") return t("err_upstream");
   if (e && e.code === "network") return t("err_network");
+  if (e && e.code === "rate_limited") return t("err_rate_limited");
   return t("loading_err");
 }
 

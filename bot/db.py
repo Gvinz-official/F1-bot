@@ -74,6 +74,9 @@ SCHEMA = [
         user_id BIGINT NOT NULL, season TEXT NOT NULL, kind TEXT NOT NULL, pick TEXT NOT NULL,
         reward INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL,
         PRIMARY KEY(user_id, season, kind))""",
+    """CREATE TABLE IF NOT EXISTS feedback(
+        id {BIGID}, user_id BIGINT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS idx_feedback_user ON feedback(user_id, id)",
     """CREATE TABLE IF NOT EXISTS achievements(
         user_id BIGINT NOT NULL, key TEXT NOT NULL, earned_at TEXT NOT NULL,
         PRIMARY KEY(user_id, key))""",
@@ -456,6 +459,16 @@ class _Store:
             return [r["user_id"] for r in c.all("SELECT user_id FROM league_members WHERE league_id=?", (league_id,))]
 
     # ---------- прогнозы на сезон (без ставки: только награда за верный ответ) ----------
+    def add_feedback(self, user_id, text, per_day):
+        """-> ('ok', id) | ('limit', None). Лимит считается за последние сутки."""
+        since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        with self._db.tx() as c:
+            n = c.one("SELECT COUNT(*) AS n FROM feedback WHERE user_id=? AND created_at>?", (user_id, since))["n"]
+            if n >= per_day:
+                return "limit", None
+            c.run("INSERT INTO feedback(user_id,text,created_at) VALUES(?,?,?)", (user_id, text, _now()))
+            return "ok", c.one("SELECT MAX(id) AS id FROM feedback WHERE user_id=?", (user_id,))["id"]
+
     def place_season_pick(self, user_id, season, kind, pick, reward):
         """-> 'ok' | 'duplicate'"""
         with self._db.tx() as c:
