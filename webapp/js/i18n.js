@@ -34,7 +34,7 @@ const I18N = {
     live_no_source_hint: "Live timing is shown only when the data source provides it. Nothing is simulated.",
     live_last: "Last session", lap: "Lap", session_time: "Session time", updated: "Updated {t}", updated_ago: "{n}s ago",
     stale: "Data may be outdated", gap: "Gap", interval: "Int", last_lap: "Last", best_lap: "Best", sectors: "Sectors", tyre: "Tyre", driver: "Driver",
-    sec_best: "Session best", sec_pb: "Personal best", sec_slow: "Slower", no_data: "No data",
+    sec_best: "Session best", sec_pb: "Personal best", sec_slow: "Slower", sec_base: "No reference yet", no_data: "No data",
     upcoming_session: "Upcoming session",
     // Calendar
     calendar: "Calendar", sessions: "Sessions", tz_note: "Times shown in {tz}", circuit: "Circuit", location: "Location", dates: "Dates",
@@ -232,7 +232,7 @@ const I18N = {
     live_no_source_hint: "Хронометраж показывается только когда источник отдаёт данные. Ничего не имитируется.",
     live_last: "Последняя сессия", lap: "Круг", session_time: "Время сессии", updated: "Обновлено {t}", updated_ago: "{n} с назад",
     stale: "Данные могут быть устаревшими", gap: "Отст.", interval: "Инт.", last_lap: "Круг", best_lap: "Лучший", sectors: "Секторы", tyre: "Шины", driver: "Пилот",
-    sec_best: "Лучший в сессии", sec_pb: "Личный лучший", sec_slow: "Медленнее", no_data: "Нет данных",
+    sec_best: "Лучший в сессии", sec_pb: "Личный лучший", sec_slow: "Медленнее", sec_base: "Пока не с чем сравнить", no_data: "Нет данных",
     upcoming_session: "Ближайшая сессия",
     calendar: "Календарь", sessions: "Сессии", tz_note: "Время указано в поясе {tz}", circuit: "Трасса", location: "Место", dates: "Даты",
     open_results: "Результаты гонки", season_label: "Сезон", round_label: "Этап",

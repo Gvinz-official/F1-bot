@@ -21,6 +21,7 @@
   /* семантика */
   --green: #00B86B;
   --yellow: #F5C542;
+  --purple: #B05CFF;
   --flag-red: #E10600;
   --green-soft: rgba(0, 184, 107, .14);
   --yellow-soft: rgba(245, 197, 66, .14);
@@ -89,6 +90,7 @@
   --red-soft: rgba(225, 6, 0, .09);
   --green: #00875A;
   --yellow: #A66F00;
+  --purple: #7B2FD1;
   --green-soft: rgba(0, 135, 90, .12);
   --yellow-soft: rgba(166, 111, 0, .12);
   --gold: #A87400;

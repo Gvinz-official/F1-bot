@@ -53,8 +53,9 @@ function liveTable(rows) {
     <th>${esc(t("interval"))}</th><th>${esc(t("gap"))}</th><th>${esc(t("last_lap"))}</th><th>${esc(t("best_lap"))}</th>
     <th>${esc(t("sectors"))}</th><th class="l">${esc(t("tyre"))}</th></tr></thead>
     <tbody>${rows.map(liveRowHtml).join("")}</tbody></table></div>
-    <div class="legend"><span><i style="background:var(--green)"></i>${esc(t("sec_best"))}</span>
-    <span><i style="background:var(--text)"></i>${esc(t("sec_pb"))}</span><span><i style="background:var(--yellow)"></i>${esc(t("sec_slow"))}</span></div>`;
+    <div class="legend"><span><i style="background:var(--purple)"></i>${esc(t("sec_best"))}</span>
+    <span><i style="background:var(--green)"></i>${esc(t("sec_pb"))}</span><span><i style="background:var(--yellow)"></i>${esc(t("sec_slow"))}</span>
+    <span><i style="background:var(--text)"></i>${esc(t("sec_base"))}</span></div>`;
 }
 
 function liveHeader(d) {

@@ -35,7 +35,7 @@ I18N.uz = {
   live_no_source_hint: "Jonli xronometraj faqat ma'lumot manbasi bersa ko'rsatiladi. Hech narsa taqlid qilinmaydi.",
   live_last: "Oxirgi sessiya", lap: "Aylanish", session_time: "Sessiya vaqti", updated: "Yangilandi {t}", updated_ago: "{n} soniya oldin",
   stale: "Ma'lumotlar eskirgan bo'lishi mumkin", gap: "Farq", interval: "Int", last_lap: "Oxirgi", best_lap: "Eng yaxshi",
-  sectors: "Sektorlar", tyre: "Shina", driver: "Pilot", sec_best: "Sessiyadagi eng yaxshi", sec_pb: "Shaxsiy rekord", sec_slow: "Sekinroq",
+  sectors: "Sektorlar", tyre: "Shina", driver: "Pilot", sec_best: "Sessiyadagi eng yaxshi", sec_pb: "Shaxsiy rekord", sec_slow: "Sekinroq", sec_base: "Hali solishtirish yo'q",
   no_data: "Ma'lumot yo'q", upcoming_session: "Kutilayotgan sessiya", calendar: "Kalendar", sessions: "Sessiyalar",
   tz_note: "Vaqt {tz} bo'yicha ko'rsatilgan", circuit: "Trassa", location: "Joylashuv", dates: "Sanalar", open_results: "Poyga natijalari",
   season_label: "Mavsum", round_label: "Bosqich", weekend_sprint: "Sprint uikendi", no_circuit_data: "",

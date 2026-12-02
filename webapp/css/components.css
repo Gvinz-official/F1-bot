@@ -152,9 +152,10 @@ button.row:active, a.row:active { background: var(--surface); }
 .upd { animation: flash .6s ease-out; }
 @keyframes flash { from { background: var(--surface-2); } to { background: transparent; } }
 .sec { display: inline-block; width: 8px; height: 14px; border-radius: 2px; margin: 0 1px; background: var(--line); vertical-align: middle; }
-.sec.best { background: var(--green); }
-.sec.pb { background: var(--text); }
+.sec.best { background: var(--purple); }
+.sec.pb { background: var(--green); }
 .sec.slow { background: var(--yellow); }
+.sec.base { background: var(--text); opacity: .85; }
 .tyre { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .tyre i { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--tyre, var(--muted)); display: inline-block; }
 .tyre small { color: var(--muted); font-weight: 400; font-size: 11.5px; }

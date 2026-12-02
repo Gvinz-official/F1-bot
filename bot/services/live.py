@@ -64,11 +64,15 @@ STATUS_LABEL = {
 }
 
 
-def _sector_class(value, driver_best, session_best):
+def _sector_class(value, driver_best, session_best, driver_count=2):
+    """Цвета как на официальном тайминге: best = фиолетовый (лучший в сессии), pb = зелёный (личный рекорд),
+    slow = жёлтый (медленнее личного рекорда), base = белый (сравнивать пока не с чем)."""
     if value is None:
         return None
     if session_best is not None and abs(value - session_best) < EPS:
         return "best"
+    if driver_count < 2:
+        return "base"
     if driver_best is not None and abs(value - driver_best) < EPS:
         return "pb"
     return "slow"
@@ -115,7 +119,8 @@ def build_snapshot(session, drivers, positions, intervals, laps, stints, control
         sectors = []
         for i in range(3):
             v = _num(last.get(f"duration_sector_{i + 1}")) if last else None
-            sectors.append(_sector_class(v, driver_sector_best[i], sector_best[i]))
+            seen = sum(1 for l in mine if _num(l.get(f"duration_sector_{i + 1}")))
+            sectors.append(_sector_class(v, driver_sector_best[i], sector_best[i], seen))
         cur_lap = max((l.get("lap_number") or 0 for l in mine), default=None)
         st = stint_by.get(n)
         age = None
