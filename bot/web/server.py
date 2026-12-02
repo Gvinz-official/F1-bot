@@ -1,4 +1,5 @@
 """aiohttp-сервер: отдаёт мини-приложение (webapp/) и JSON API для него."""
+import asyncio
 import json
 import logging
 import random
@@ -18,7 +19,7 @@ from bot.config import (
     REACTION_DAILY_CAP,
     WEBAPP_DIR,
 )
-from bot.services import game, ics, quali, results as result_rows, title as title_calc
+from bot.services import achievements, game, ics, quali, results as result_rows, sharecard, title as title_calc
 from bot.services.models import norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
 from bot.web.auth import validate_init_data
@@ -30,6 +31,9 @@ F1 = web.AppKey("f1", object)
 TOKEN = web.AppKey("token", str)
 BOT_USERNAME = web.AppKey("bot_username", str)
 REACTION_TOKENS = web.AppKey("reaction_tokens", dict)
+SEND_PHOTO = web.AppKey("send_photo", object)
+SHARE_LAST = web.AppKey("share_last", dict)
+SHARE_COOLDOWN = 8  # секунд между отправками карточек одному человеку
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 YEAR_RE = re.compile(r"^(19[5-9]\d|20\d\d)$")
@@ -528,6 +532,128 @@ async def api_reaction_finish(request):
     return ok(result)
 
 
+# ---------- достижения ----------
+async def api_achievements(request):
+    items, fresh = await achievements.refresh(request.app[DB], request["user"]["id"])
+    return ok({"items": items, "new": fresh})
+
+
+# ---------- лиги друзей ----------
+def league_view(lg, bot_username):
+    link = f"https://t.me/{bot_username}?start=lg_{lg['code']}" if bot_username else ""
+    return {
+        "id": lg["id"], "name": lg["name"], "code": lg["code"], "members": lg["members"],
+        "owner": bool(lg.get("is_owner")), "invite_link": link,
+    }
+
+
+LEAGUE_ERRORS = {"bad_name": 400, "limit": 409, "not_found": 404, "full": 409}
+
+
+async def api_leagues(request):
+    app, u = request.app, request["user"]
+    rows = await app[DB].user_leagues(u["id"])
+    return ok({"leagues": [league_view(r, app.get(BOT_USERNAME, "")) for r in rows]})
+
+
+async def api_league_create(request):
+    app, u = request.app, request["user"]
+    body = await read_json(request)
+    name = body.get("name")
+    if not isinstance(name, str):
+        return err("bad_name")
+    status, lg = await app[DB].create_league(u["id"], name)
+    if status != "ok":
+        return err(status, LEAGUE_ERRORS.get(status, 400))
+    return ok(league_view(lg, app.get(BOT_USERNAME, "")), 201)
+
+
+async def api_league_join(request):
+    app, u = request.app, request["user"]
+    body = await read_json(request)
+    code = body.get("code")
+    if not isinstance(code, str):
+        return err("not_found", 404)
+    status, lg = await app[DB].join_league(u["id"], code)
+    if status not in ("ok", "already"):
+        return err(status, LEAGUE_ERRORS.get(status, 400))
+    return ok({**league_view(lg, app.get(BOT_USERNAME, "")), "status": status})
+
+
+async def api_league_leave(request):
+    app, u = request.app, request["user"]
+    lid = request.match_info["id"]
+    if not ROUND_RE.match(lid):
+        return err("bad_request")
+    if not await app[DB].leave_league(u["id"], int(lid)):
+        return err("not_found", 404)
+    return ok()
+
+
+async def api_league(request):
+    app, u = request.app, request["user"]
+    lid = request.match_info["id"]
+    board = request.query.get("board", "coins")
+    if not ROUND_RE.match(lid) or board not in ("coins", "reaction"):
+        return err("bad_request")
+    lg = await app[DB].get_league(int(lid), u["id"])
+    if lg is None:
+        return err("not_found", 404)
+    ids = await app[DB].league_member_ids(lg["id"])
+    rows = await app[DB].leaderboard(board, ids, 50)
+    return ok({
+        **league_view(lg, app.get(BOT_USERNAME, "")),
+        "rows": [{"rank": r["rank"], "name": r["name"], "value": r["value"], "me": r["id"] == u["id"]} for r in rows],
+    })
+
+
+# ---------- карточки для друзей ----------
+async def api_share(request):
+    """Рисует карточку и присылает её человеку в личный чат с ботом: оттуда её легко переслать."""
+    app, u = request.app, request["user"]
+    send = app.get(SEND_PHOTO)
+    if send is None:
+        return err("unavailable", 503)
+    body = await read_json(request)
+    kind = body.get("kind")
+    if kind not in ("bet", "reaction", "profile"):
+        return err("bad_request")
+    now = time.monotonic()
+    last = app[SHARE_LAST]
+    if now - last.get(u["id"], -1e9) < SHARE_COOLDOWN:
+        return err("too_fast", 429)
+    db, lang = app[DB], u["lang"]
+    data = {"name": u["name"]}
+    if kind == "reaction":
+        if not u.get("best_reaction"):
+            return err("nothing_to_share", 409)
+        last_ms = body.get("ms")
+        data.update(ms=last_ms if is_int(last_ms) and 100 <= last_ms <= 5000 else u["best_reaction"],
+                    best=u["best_reaction"], streak=u["streak"])
+    elif kind == "bet":
+        bet_id = body.get("bet_id")
+        bet = await db.get_bet(u["id"], bet_id) if is_int(bet_id) else None
+        if bet is None:
+            return err("not_found", 404)
+        names = {d["id"]: d["name"] for d in await load_standings(app)}
+        view = bet_view(bet, names)
+        data.update(race=view["race"], kind=view["kind"], pick_name=view["pick_name"],
+                    opponent_name=view["opponent_name"], odds=view["odds"], stake=view["stake"])
+    else:
+        items, _ = await achievements.refresh(db, u["id"])
+        stats = await db.achievement_stats(u["id"])
+        data.update(coins=stats["coins"], streak=stats["streak"], best=stats["best_reaction"],
+                    friends=stats["friends"], ach=sum(1 for i in items if i["earned"]), ach_total=len(items))
+    png = await asyncio.to_thread(sharecard.render_safe, lang, kind, data)
+    if png is None:
+        return err("render_failed", 500)
+    username = app.get(BOT_USERNAME, "")
+    link = f"https://t.me/{username}?start=ref_{u['id']}" if username else ""
+    last[u["id"]] = now
+    await send(u["id"], sharecard.caption(lang, kind, data, link), lang, png)
+    return ok({"sent": True})
+
+
 # ---------- рейтинг ----------
 async def api_leaderboard(request):
     app, u = request.app, request["user"]
@@ -549,13 +675,16 @@ async def api_leaderboard(request):
     })
 
 
-def create_app(token, db, f1, bot_username=""):
+def create_app(token, db, f1, bot_username="", send_photo=None):
     app = web.Application(middlewares=[errors_mw, auth_mw], client_max_size=64 * 1024)
     app[TOKEN] = token
     app[DB] = db
     app[F1] = f1
     app[BOT_USERNAME] = bot_username
     app[REACTION_TOKENS] = {}
+    app[SHARE_LAST] = {}
+    if send_photo is not None:
+        app[SEND_PHOTO] = send_photo
     app.on_response_prepare.append(no_cache)
 
     r = app.router
@@ -586,5 +715,12 @@ def create_app(token, db, f1, bot_username=""):
     r.add_post("/api/reaction/start", api_reaction_start)
     r.add_post("/api/reaction/finish", api_reaction_finish)
     r.add_get("/api/leaderboard", api_leaderboard)
+    r.add_get("/api/achievements", api_achievements)
+    r.add_get("/api/leagues", api_leagues)
+    r.add_post("/api/leagues", api_league_create)
+    r.add_post("/api/leagues/join", api_league_join)
+    r.add_get("/api/leagues/{id}", api_league)
+    r.add_post("/api/leagues/{id}/leave", api_league_leave)
+    r.add_post("/api/share", api_share)
     r.add_static("/static/", WEBAPP_DIR, show_index=False)
     return app

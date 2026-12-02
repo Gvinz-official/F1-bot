@@ -42,6 +42,9 @@ DAILY_BONUS = 200
 DAILY_STREAK_STEP = 50       # + за каждый день серии (до 6 дней)
 REF_BONUS = 100              # обоим при добавлении в друзья
 MIN_BET = 10
+MAX_LEAGUES_PER_USER = 5
+MAX_LEAGUE_MEMBERS = 30
+LEAGUE_NAME_MAX = 24
 MAX_BET = 500
 
 # --- мини-игра на реакцию ---

@@ -95,14 +95,14 @@ async def main():
     dp.include_router(menu.router)
     dp.include_router(stats.router)
 
+    async def send(user_id, text, lang, photo=None, caption=None):
+        await safe_send(bot, db, user_id, text, reply_markup=app_markup(lang), photo=photo, caption=caption)
+
     me = await bot.get_me()
-    runner = web.AppRunner(create_app(config.BOT_TOKEN, db, f1, me.username or ""))
+    runner = web.AppRunner(create_app(config.BOT_TOKEN, db, f1, me.username or "", send_photo=send))
     await runner.setup()
     await web.TCPSite(runner, config.WEB_HOST, config.WEB_PORT).start()
     log.info("Мини-приложение слушает http://%s:%s", config.WEB_HOST, config.WEB_PORT)
-
-    async def send(user_id, text, lang, photo=None, caption=None):
-        await safe_send(bot, db, user_id, text, reply_markup=app_markup(lang), photo=photo, caption=caption)
 
     notifier_task = asyncio.create_task(Notifier(db, f1, send).run())
     keepalive_task = asyncio.create_task(keepalive(config.KEEPALIVE_URL)) if config.KEEPALIVE_URL else None

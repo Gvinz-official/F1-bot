@@ -50,7 +50,8 @@ async function playBetsHtml() {
       return `<div class="panel" style="margin-bottom:8px;padding:12px"><b class="sport">${esc(m.team)}</b><div class="duel">${btn(m.a)}${btn(m.b)}</div></div>`;
     }).join("");
   }
-  const mineHtml = mine.length ? `<section style="margin-top:24px"><h2 class="t-section">${esc(t("your_bets"))}</h2><div class="list" style="margin-top:8px">${mine.map(betRow).join("")}</div></section>` : "";
+  const mineHtml = mine.length ? `<section style="margin-top:24px"><h2 class="t-section">${esc(t("your_bets"))}</h2><div class="list" style="margin-top:8px">${mine.map(betRow).join("")}</div>
+    <div class="chips" style="margin-top:8px">${mine.map((b) => `<button class="chip" data-act="share" data-kind="bet" data-id="${b.id}">${esc(t("share"))}: ${esc(b.pick_name)}</button>`).join("")}</div></section>` : "";
   return head + `<div style="margin-top:12px">${body}</div>` + mineHtml;
 }
 
@@ -134,7 +135,8 @@ function reactionHtml() {
     <div class="time" id="r-time">${esc(r.time)}</div>
     <p class="msg ${r.cls}" id="r-msg">${esc(r.msg || t("react_intro"))}</p>
     <button class="btn${r.phase === "lights" || r.phase === "hold" ? " armed" : r.phase === "go" ? " now" : ""}" id="go-btn" data-act="react">${esc(label)}</button>
-    <p class="fine" id="r-meta">${esc([best, t("react_runs", { n: S.me.plays_left })].filter(Boolean).join(". "))}</p></div>`;
+    <p class="fine" id="r-meta">${esc([best, t("react_runs", { n: S.me.plays_left })].filter(Boolean).join(". "))}</p>
+    <button class="link-btn" id="r-share" data-act="share" data-kind="reaction" ${S.me.best_reaction ? "" : "hidden"}>${esc(t("share_reaction"))}</button></div>`;
 }
 
 function reactUi(patch) {
@@ -150,6 +152,8 @@ function reactUi(patch) {
   msg.className = "msg " + r.cls;
   const best = S.me.best_reaction ? t("react_best", { n: S.me.best_reaction }) : "";
   $("#r-meta").textContent = [best, t("react_runs", { n: S.me.plays_left })].filter(Boolean).join(". ");
+  const sh = $("#r-share");
+  if (sh) sh.hidden = !S.me.best_reaction;
 }
 
 function reactClear() {
@@ -200,8 +204,9 @@ async function reactPress() {
 
 /* --- рейтинги --- */
 async function topHtml() {
+  const scopeSeg = seg("scope", ["global", "friends", "leagues"].map((k) => [k, t("scope_" + k)]), S.scope);
+  if (S.scope === "leagues") return leaguesHtml(scopeSeg);
   const data = await api(`/api/leaderboard?scope=${S.scope}&board=${S.board}`);
-  const scopeSeg = seg("scope", ["global", "friends"].map((k) => [k, t("scope_" + k)]), S.scope);
   const boardSeg = seg("board", ["coins", "reaction"].map((k) => [k, t("board_" + k)]), S.board);
   const value = (v) => (S.board === "coins" ? fmt(v) : v + " ms");
   const rows = data.rows.length

@@ -6,12 +6,21 @@
 """
 import asyncio
 import os
+import secrets
 import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
-from bot.config import DAILY_BONUS, DAILY_STREAK_STEP, DEFAULT_LANG, START_COINS
+from bot.config import (
+    DAILY_BONUS,
+    DAILY_STREAK_STEP,
+    DEFAULT_LANG,
+    LEAGUE_NAME_MAX,
+    MAX_LEAGUE_MEMBERS,
+    MAX_LEAGUES_PER_USER,
+    START_COINS,
+)
 
 SCHEMA = [
     """CREATE TABLE IF NOT EXISTS users(
@@ -51,7 +60,21 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS reaction_plays(
         user_id BIGINT NOT NULL, day TEXT NOT NULL, plays INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(user_id, day))""",
+    """CREATE TABLE IF NOT EXISTS leagues(
+        id {BIGID},
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        owner BIGINT NOT NULL,
+        created_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS league_members(
+        league_id BIGINT NOT NULL, user_id BIGINT NOT NULL, joined_at TEXT NOT NULL,
+        PRIMARY KEY(league_id, user_id))""",
+    "CREATE INDEX IF NOT EXISTS idx_league_members_user ON league_members(user_id)",
+    """CREATE TABLE IF NOT EXISTS achievements(
+        user_id BIGINT NOT NULL, key TEXT NOT NULL, earned_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, key))""",
 ]
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # без похожих символов: 0/O, 1/I
 
 MIGRATE_COLUMNS = ("fav_driver", "fav_team")  # колонки, добавленные после первого релиза
 RU_LIKE = {"ru", "uk", "be", "kk", "ky", "tg", "hy", "az"}  # uz теперь отдельный язык
@@ -344,6 +367,125 @@ class _Store:
         with self._db.tx() as c:
             row = c.one("SELECT plays FROM reaction_plays WHERE user_id=? AND day=?", (user_id, day))
             return max(cap - (row["plays"] if row else 0), 0)
+
+    # ---------- лиги ----------
+    @staticmethod
+    def _league_row(c, league_id, user_id=None):
+        row = c.one(
+            "SELECT l.id, l.code, l.name, l.owner, "
+            "(SELECT COUNT(*) FROM league_members m WHERE m.league_id=l.id) AS members "
+            "FROM leagues l WHERE l.id=?", (league_id,),
+        )
+        if row and user_id is not None:
+            row["is_owner"] = row["owner"] == user_id
+        return row
+
+    def create_league(self, owner, name):
+        """-> ('ok', league) | ('bad_name', None) | ('limit', None)"""
+        name = " ".join((name or "").split())[:LEAGUE_NAME_MAX]
+        if not name:
+            return "bad_name", None
+        with self._db.tx() as c:
+            n = c.one("SELECT COUNT(*) AS n FROM league_members WHERE user_id=?", (owner,))["n"]
+            if n >= MAX_LEAGUES_PER_USER:
+                return "limit", None
+            for _ in range(8):
+                code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+                if c.run(
+                    "INSERT INTO leagues(code,name,owner,created_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+                    (code, name, owner, _now()),
+                ) == 1:
+                    lid = c.one("SELECT id FROM leagues WHERE code=?", (code,))["id"]
+                    c.run("INSERT INTO league_members(league_id,user_id,joined_at) VALUES(?,?,?)",
+                          (lid, owner, _now()))
+                    return "ok", self._league_row(c, lid, owner)
+            return "bad_name", None  # коды не нашлись: практически невозможно
+
+    def join_league(self, user_id, code):
+        """-> ('ok'|'already', league) | ('not_found'|'full'|'limit', None)"""
+        code = "".join(ch for ch in (code or "").upper() if ch.isalnum())[:12]
+        if not code:
+            return "not_found", None
+        with self._db.tx() as c:
+            lg = c.one("SELECT id FROM leagues WHERE code=?", (code,))
+            if lg is None:
+                return "not_found", None
+            lid = lg["id"]
+            if c.one("SELECT 1 AS x FROM league_members WHERE league_id=? AND user_id=?", (lid, user_id)):
+                return "already", self._league_row(c, lid, user_id)
+            if c.one("SELECT COUNT(*) AS n FROM league_members WHERE league_id=?", (lid,))["n"] >= MAX_LEAGUE_MEMBERS:
+                return "full", None
+            if c.one("SELECT COUNT(*) AS n FROM league_members WHERE user_id=?", (user_id,))["n"] >= MAX_LEAGUES_PER_USER:
+                return "limit", None
+            c.run("INSERT INTO league_members(league_id,user_id,joined_at) VALUES(?,?,?)", (lid, user_id, _now()))
+            return "ok", self._league_row(c, lid, user_id)
+
+    def leave_league(self, user_id, league_id):
+        """True, если пользователь состоял в лиге. Владелец уходит: роль переходит самому раннему участнику."""
+        with self._db.tx() as c:
+            if c.run("DELETE FROM league_members WHERE league_id=? AND user_id=?", (league_id, user_id)) != 1:
+                return False
+            rest = c.all(
+                "SELECT user_id FROM league_members WHERE league_id=? ORDER BY joined_at, user_id", (league_id,)
+            )
+            if not rest:
+                c.run("DELETE FROM leagues WHERE id=?", (league_id,))
+            else:
+                c.run("UPDATE leagues SET owner=? WHERE id=? AND owner=?", (rest[0]["user_id"], league_id, user_id))
+            return True
+
+    def user_leagues(self, user_id):
+        with self._db.tx() as c:
+            ids = [r["league_id"] for r in c.all(
+                "SELECT league_id FROM league_members WHERE user_id=? ORDER BY joined_at", (user_id,))]
+            return [self._league_row(c, i, user_id) for i in ids]
+
+    def get_league(self, league_id, user_id):
+        """Лига, если пользователь в ней состоит, иначе None."""
+        with self._db.tx() as c:
+            if not c.one("SELECT 1 AS x FROM league_members WHERE league_id=? AND user_id=?", (league_id, user_id)):
+                return None
+            return self._league_row(c, league_id, user_id)
+
+    def league_member_ids(self, league_id):
+        with self._db.tx() as c:
+            return [r["user_id"] for r in c.all("SELECT user_id FROM league_members WHERE league_id=?", (league_id,))]
+
+    # ---------- достижения ----------
+    def achievement_stats(self, user_id):
+        with self._db.tx() as c:
+            u = c.one("SELECT coins, streak, best_reaction FROM users WHERE id=?", (user_id,))
+            if u is None:
+                return None
+            n = lambda sql: c.one(sql, (user_id,))["n"]  # noqa: E731
+            return {
+                "bets": n("SELECT COUNT(*) AS n FROM bets WHERE user_id=?"),
+                "wins": n("SELECT COUNT(*) AS n FROM bets WHERE user_id=? AND status='won'"),
+                "streak": u["streak"],
+                "best_reaction": u["best_reaction"],
+                "coins": u["coins"],
+                "friends": n("SELECT COUNT(*) AS n FROM friends WHERE a=?"),
+                "leagues": n("SELECT COUNT(*) AS n FROM league_members WHERE user_id=?"),
+            }
+
+    def earned_achievements(self, user_id):
+        with self._db.tx() as c:
+            return {r["key"]: r["earned_at"] for r in c.all(
+                "SELECT key, earned_at FROM achievements WHERE user_id=?", (user_id,))}
+
+    def grant_achievements(self, user_id, keys):
+        """Записывает достижения и возвращает те, что получены впервые."""
+        fresh = []
+        with self._db.tx() as c:
+            for key in keys:
+                if c.run("INSERT INTO achievements(user_id,key,earned_at) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                         (user_id, key, _now())) == 1:
+                    fresh.append(key)
+        return fresh
+
+    def get_bet(self, user_id, bet_id):
+        with self._db.tx() as c:
+            return c.one("SELECT * FROM bets WHERE id=? AND user_id=?", (bet_id, user_id))
 
     # ---------- рейтинги ----------
     def leaderboard(self, board, ids=None, limit=20):

@@ -11,7 +11,8 @@ function betRow(b) {
 
 PAGES.profile = async function (rid) {
   setTitle(t("profile"));
-  const [me, hist, fav] = await Promise.all([api("/api/me"), api("/api/bets/history"), cached("/api/favorite", 20000).catch(() => null)]);
+  const [me, hist, fav, ach] = await Promise.all([api("/api/me"), api("/api/bets/history"), cached("/api/favorite", 20000).catch(() => null), api("/api/achievements").catch(() => null)]);
+  if (ach && ach.new && ach.new.length) toast(t("ach_new", { name: ach.new.map((k) => t("ach_" + k)).join(", ") }), "good");
   S.me = me;
   S.lang = me.lang;
   const tz = userTz() || me.tz || dash;
@@ -27,6 +28,7 @@ PAGES.profile = async function (rid) {
       <div class="pf-dots" aria-label="${esc(t("streak", { n: me.streak }))}">${dots}</div>
       <button class="btn ok" data-act="daily" ${me.daily_available ? "" : "disabled"}>${esc(me.daily_available ? t("daily_claim") : t("daily_done"))}</button></section>
     ${favProfile(fav)}
+    ${achievementsHtml(ach)}
     <section><h2 class="t-section">${esc(t("settings"))}</h2>
       <div class="panel pf-settings">
         <div class="setting" style="flex-direction:column;align-items:stretch;gap:8px;padding:4px 0 12px"><b style="font-weight:500">${esc(t("language"))}</b>${langSeg}</div>
@@ -35,6 +37,7 @@ PAGES.profile = async function (rid) {
           <label class="switch"><input type="checkbox" data-act="notify" ${me.notify ? "checked" : ""} aria-label="${esc(t("reminders"))}"><span></span></label></div>
       </div></section>
     ${me.invite_link ? `<button class="btn btn-grad" data-act="invite">${esc(t("invite"))}</button>` : ""}
+    <button class="btn secondary" data-act="share" data-kind="profile">${esc(t("share_profile"))}</button>
     <section>${secHead(t("bet_history"))}
       ${hist.bets.length ? `<div class="list" style="margin-top:8px">${hist.bets.map(betRow).join("")}</div>` : emptyBox(t("no_bets"))}</section>
     <p class="fine">${esc(t("virtual_note"))}</p>`;

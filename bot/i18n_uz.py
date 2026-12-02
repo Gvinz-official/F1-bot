@@ -116,6 +116,8 @@ UZ = {
     "app_open": "🎮 F1 mini-ilovasini ochish:",
     "app_unavailable": "Mini-ilova hali sozlanmagan. .env faylida WEBAPP_URL ni ko'rsating.",
     "ref_joined": "🤝 Endi siz va <b>{name}</b> do'stsiz! Har biringizga +{coins} 🪙.",
+    "league_joined": "🏁 Siz <b>{name}</b> ligasiga qo'shildingiz. Jadvalni ko'rish uchun ilovani oching.",
+    "league_failed": "Ligaga qo'shilib bo'lmadi: kod noto'g'ri, liga to'lgan yoki siz allaqachon juda ko'p ligadasiz.",
     "session_fp1": "1-mashq",
     "session_fp2": "2-mashq",
     "session_fp3": "3-mashq",

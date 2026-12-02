@@ -38,9 +38,21 @@ async def _handle_referral(message: Message, bot: Bot, db: Database, user: dict,
         log.debug("Не удалось уведомить пригласившего %s", inviter_id)
 
 
+async def _handle_league(message: Message, db: Database, user: dict, lang: str, arg: str):
+    """Ссылка вида ?start=lg_<код> вступает в лигу друзей."""
+    if not (arg and arg.startswith("lg_")):
+        return
+    status, league = await db.join_league(user["id"], arg[3:])
+    if status in ("ok", "already"):
+        await message.answer(t(lang, "league_joined", name=html.escape(league["name"])))
+    else:
+        await message.answer(t(lang, "league_failed"))
+
+
 @router.message(CommandStart())
 async def start_command(message: Message, command: CommandObject, bot: Bot, db: Database, user: dict, lang: str):
     await _handle_referral(message, bot, db, user, lang, command.args or "")
+    await _handle_league(message, db, user, lang, command.args or "")
     await message.answer(t(lang, "start").strip(), reply_markup=main_menu(lang))
 
 
