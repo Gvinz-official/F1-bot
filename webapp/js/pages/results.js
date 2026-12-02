@@ -81,7 +81,8 @@ PAGES.results = async function (rid) {
   } catch (e) {
     body = errorBox(e);
   }
-  setView(`<div class="tight">${head}</div>` + body, rid);
+  if (!setView(`<div class="tight">${head}</div>` + body, rid)) return;
+  if (S.res.kind === "race" && /<table/.test(body)) loadPitstops(S.res.season, S.res.round, rid);
 };
 
 ACTIONS["res-select"] = (el) => {

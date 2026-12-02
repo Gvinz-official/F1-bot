@@ -135,4 +135,8 @@ UZ = {
     "bet_won": "✅ <b>{race}</b>: {pick} ga qo'ygan stavkangiz ({kind}) yutdi! +{payout} 🪙",
     "bet_lost": "❌ <b>{race}</b>: {pick} ga qo'ygan stavkangiz ({kind}) o'ynamadi. −{stake} 🪙",
     "bet_void": "↩️ <b>{race}</b>: {pick} ga qo'ygan stavkangiz ({kind}) qaytarildi (+{stake} 🪙).",
+    "season_title_drivers": "Pilotlar chempionati",
+    "season_title_teams": "Konstruktorlar kubogi",
+    "season_pick_won": "🏆 Mavsum bashoratingiz amalga oshdi! {kind}: <b>{pick}</b>. +{reward} 🪙",
+    "season_pick_lost": "🏁 Mavsum yakunlandi. {kind}: siz <b>{pick}</b> ni tanlagansiz, chempion: <b>{champion}</b>. Yangi mavsumda ko'rishamiz!",
 }

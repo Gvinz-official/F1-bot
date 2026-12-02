@@ -33,6 +33,7 @@ class Notifier:
         self.send = send
         self.settle_interval = timedelta(seconds=settle_interval)
         self._next_settle = datetime.min.replace(tzinfo=timezone.utc)
+        self._next_season = datetime.min.replace(tzinfo=timezone.utc)
         self._startup = True
         self._seen = set()  # метки, уже обработанные в памяти: не дёргаем базу каждую минуту
 
@@ -61,6 +62,7 @@ class Notifier:
         await self._reminders(now)
         await self._session_results(now)
         await self._settle(now)
+        await self._settle_season(now)
 
     # ---------- напоминания ----------
     async def _reminders(self, now):
@@ -166,6 +168,54 @@ class Notifier:
             if text:
                 await self.send(fan["id"], text, fan["lang"])
                 await asyncio.sleep(0.05)
+
+    # ---------- прогнозы на сезон ----------
+    async def _settle_season(self, now):
+        """После последней гонки закрывает прогнозы чемпиона. Заглядываем в базу раз в полчаса."""
+        if now < self._next_season:
+            return
+        self._next_season = now + self.settle_interval
+        schedule = await self.f1.get_schedule()
+        if not schedule:
+            return
+        season = str(schedule[0]["season"])
+        picks = await self.db.open_season_picks(season)
+        last = parse_dt(schedule[-1])
+        if not picks or last is None or now < last + timedelta(hours=4):
+            return
+        drivers = await self.f1.get_standings()
+        teams = await self.f1.get_constructor_standings()
+        # зачёт обновляется с задержкой: ждём, пока в нём учтены все гонки (сумма побед равна числу этапов),
+        # но не дольше трёх суток после финиша
+        wins = sum(int(float(r.get("wins", 0) or 0)) for r in drivers)
+        if wins < len(schedule) and now < last + timedelta(days=3):
+            return
+        if not drivers or not teams:
+            return
+        champs = {
+            "drivers": (drivers[0]["Driver"]["driverId"],
+                        f'{drivers[0]["Driver"]["givenName"]} {drivers[0]["Driver"]["familyName"]}'),
+            "teams": (teams[0]["Constructor"]["constructorId"], teams[0]["Constructor"]["name"]),
+        }
+        names = {r["Driver"]["driverId"]: f'{r["Driver"]["givenName"]} {r["Driver"]["familyName"]}' for r in drivers}
+        names.update({r["Constructor"]["constructorId"]: r["Constructor"]["name"] for r in teams})
+        for pick in picks:
+            champ_id, champ_name = champs[pick["kind"]]
+            won = pick["pick"] == champ_id
+            if not await self.db.settle_season_pick(pick["user_id"], season, pick["kind"], won):
+                continue
+            user = await self.db.get_user(pick["user_id"])
+            if not user:
+                continue
+            lang = user["lang"]
+            text = t(
+                lang, "season_pick_won" if won else "season_pick_lost",
+                kind=t(lang, "season_title_" + pick["kind"]),
+                pick=html.escape(names.get(pick["pick"], pick["pick"])),
+                champion=html.escape(champ_name), reward=pick["reward"],
+            )
+            await self.send(user["id"], text, lang)
+            await asyncio.sleep(0.05)
 
     # ---------- ставки ----------
     async def _settle(self, now):

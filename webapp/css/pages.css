@@ -155,3 +155,40 @@
 .ach b { font-size: 14px; line-height: 1.25; }
 .ach span { color: var(--muted); font-size: var(--fs-caption); line-height: 1.3; }
 .ach.on { opacity: 1; border-color: var(--red-hot, #e10600); box-shadow: inset 3px 0 0 var(--red-hot, #e10600); }
+
+/* ---------- сравнение пилотов ---------- */
+.cmp-heads { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-sm); margin-top: var(--sp-md); }
+.cmp-head { display: flex; flex-direction: column; min-width: 0; padding-left: 10px; border-left: 4px solid var(--team, var(--line)); }
+.cmp-head.b { text-align: right; padding-left: 0; padding-right: 10px; border-left: 0; border-right: 4px solid var(--team, var(--line)); }
+.cmp-head .tc { display: none; }
+.cmp-head b { font-family: var(--font-sport); font-style: italic; font-size: 20px; line-height: 1.12; }
+.cmp-head span { color: var(--muted); font-size: var(--fs-caption); }
+.cmp { padding: 4px var(--sp-lg); }
+.cmp-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: var(--sp-sm); padding: 12px 0 10px; border-bottom: 1px solid var(--line); }
+.cmp-row:last-child { border-bottom: 0; }
+.cmp-row > b { font-family: var(--font-sport); font-size: 22px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cmp-row > b:last-child { text-align: right; }
+.cmp-row > b.win { color: var(--text); }
+.cmp-row > span { color: var(--muted); font-size: var(--fs-caption); text-align: center; }
+.cmp-bar { grid-column: 1 / -1; display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--surface-2); gap: 2px; }
+.cmp-bar s { display: block; height: 100%; }
+.cmp-bar u { display: block; height: 100%; flex: 1; }
+.cmp-h2h { display: grid; grid-template-columns: 1fr 1fr 1fr; text-align: center; gap: var(--sp-sm); }
+.cmp-h2h b { display: block; font-family: var(--font-sport); font-style: italic; font-size: 40px; line-height: 1; }
+.cmp-h2h span { color: var(--muted); font-size: var(--fs-caption); }
+.cmp-h2h .mid b { color: var(--muted); }
+
+/* ---------- погода ---------- */
+.wx { display: grid; grid-template-columns: 1.1fr 1.2fr auto auto; align-items: center; gap: var(--sp-sm); min-height: 56px; border-bottom: 1px solid var(--line); }
+.wx .d b { display: block; font-weight: 600; }
+.wx small, .wx .r small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.wx .k { color: var(--muted); }
+.wx .n { font-weight: 600; text-align: right; }
+.wx .n small { display: inline; }
+.wx .r { text-align: right; font-size: 13px; }
+.wx.race .d b { color: var(--red-hot); }
+@media (max-width: 360px) { .wx { grid-template-columns: 1fr 1fr auto; } .wx .r { display: none; } }
+
+/* ---------- прогноз сезона ---------- */
+.sp-pick { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-md); }
+.sp-pick b { font-family: var(--font-sport); font-style: italic; font-size: 24px; line-height: 1.1; }

@@ -63,7 +63,8 @@ PAGES.round = async function (rid, params) {
       <div class="list" style="margin-top:8px;border-top:0">${sessions || emptyBox(t("no_data"))}</div></section>
     ${st === "completed" ? `<button class="btn" data-act="results-round" data-season="${esc(race.season)}" data-round="${race.round}">${esc(t("open_results"))}</button>` : ""}
     ${st === "live" ? `<button class="btn" data-act="tab" data-tab="live">${esc(t("live_timing"))}</button>` : ""}`;
-  setView(html, rid);
+  if (!setView(html, rid)) return;
+  loadRoundExtras(race, rid, st === "completed");
 };
 
 ACTIONS.round = (el) => push("round", { round: Number(el.dataset.round) });

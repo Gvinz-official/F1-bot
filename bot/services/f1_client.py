@@ -248,6 +248,34 @@ class F1Client:
             sprints = {}
         return progress.build_progress(races, sprints)
 
+    # ---------- пит-стопы и трассы ----------
+    @cached(ttl=CACHE_TTL_LONG)
+    async def get_pitstops(self, season, rnd):
+        """Все пит-стопы гонки (список из Jolpica) или [], если данных нет."""
+        data = await self._get(f"/{season}/{rnd}/pitstops.json?limit=100")
+        races = data["RaceTable"]["Races"]
+        return races[0].get("PitStops", []) if races else []
+
+    @cached(ttl=CACHE_TTL_DAY)
+    async def get_circuit_winners(self, circuit_id, count=6):
+        """Последние победители на трассе: [{season, race, driver_id, driver, team}], новые первыми."""
+        total = _to_int((await self._get(f"/circuits/{circuit_id}/results/1.json?limit=1")).get("total"), 0)
+        if not total:
+            return []
+        offset = max(total - count, 0)
+        data = await self._get(f"/circuits/{circuit_id}/results/1.json?limit={count}&offset={offset}")
+        out = []
+        for race in data["RaceTable"]["Races"]:
+            res = (race.get("Results") or [{}])[0]
+            drv = res.get("Driver") or {}
+            out.append({
+                "season": race.get("season"), "race": race.get("raceName"),
+                "driver_id": drv.get("driverId"),
+                "driver": f"{drv.get('givenName', '')} {drv.get('familyName', '')}".strip(),
+                "team": (res.get("Constructor") or {}).get("name", ""),
+            })
+        return list(reversed(out))
+
     # ---------- карьера ----------
     @cached(ttl=CACHE_TTL_DAY)
     async def get_driver_career(self, driver_id):

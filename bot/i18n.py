@@ -144,6 +144,10 @@ TEXTS = {
         "bet_won": "✅ <b>{race}</b>: your {kind} bet on {pick} won! +{payout} 🪙",
         "bet_lost": "❌ <b>{race}</b>: your {kind} bet on {pick} didn't win. −{stake} 🪙",
         "bet_void": "↩️ <b>{race}</b>: your {kind} bet on {pick} was refunded (+{stake} 🪙).",
+        "season_title_drivers": "Drivers' title",
+        "season_title_teams": "Constructors' title",
+        "season_pick_won": "🏆 Your season prediction came true! {kind}: <b>{pick}</b>. +{reward} 🪙",
+        "season_pick_lost": "🏁 The season is over. {kind}: you picked <b>{pick}</b>, the champion is <b>{champion}</b>. See you next season!",
     },
     "ru": {
         "start": (
@@ -284,6 +288,10 @@ TEXTS = {
         "bet_won": "✅ <b>{race}</b>: ставка ({kind}) на {pick} сыграла! +{payout} 🪙",
         "bet_lost": "❌ <b>{race}</b>: ставка ({kind}) на {pick} не сыграла. −{stake} 🪙",
         "bet_void": "↩️ <b>{race}</b>: ставка ({kind}) на {pick} возвращена (+{stake} 🪙).",
+        "season_title_drivers": "Личный зачёт",
+        "season_title_teams": "Кубок конструкторов",
+        "season_pick_won": "🏆 Ваш прогноз на сезон сбылся! {kind}: <b>{pick}</b>. +{reward} 🪙",
+        "season_pick_lost": "🏁 Сезон завершён. {kind}: вы выбрали <b>{pick}</b>, чемпион: <b>{champion}</b>. До встречи в новом сезоне!",
     },
 }
 

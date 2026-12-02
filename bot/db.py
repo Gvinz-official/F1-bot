@@ -70,6 +70,10 @@ SCHEMA = [
         league_id BIGINT NOT NULL, user_id BIGINT NOT NULL, joined_at TEXT NOT NULL,
         PRIMARY KEY(league_id, user_id))""",
     "CREATE INDEX IF NOT EXISTS idx_league_members_user ON league_members(user_id)",
+    """CREATE TABLE IF NOT EXISTS season_picks(
+        user_id BIGINT NOT NULL, season TEXT NOT NULL, kind TEXT NOT NULL, pick TEXT NOT NULL,
+        reward INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, season, kind))""",
     """CREATE TABLE IF NOT EXISTS achievements(
         user_id BIGINT NOT NULL, key TEXT NOT NULL, earned_at TEXT NOT NULL,
         PRIMARY KEY(user_id, key))""",
@@ -450,6 +454,38 @@ class _Store:
     def league_member_ids(self, league_id):
         with self._db.tx() as c:
             return [r["user_id"] for r in c.all("SELECT user_id FROM league_members WHERE league_id=?", (league_id,))]
+
+    # ---------- прогнозы на сезон (без ставки: только награда за верный ответ) ----------
+    def place_season_pick(self, user_id, season, kind, pick, reward):
+        """-> 'ok' | 'duplicate'"""
+        with self._db.tx() as c:
+            n = c.run(
+                "INSERT INTO season_picks(user_id,season,kind,pick,reward,created_at) VALUES(?,?,?,?,?,?) "
+                "ON CONFLICT DO NOTHING", (user_id, str(season), kind, pick, int(reward), _now()),
+            )
+            return "ok" if n == 1 else "duplicate"
+
+    def user_season_pick(self, user_id, season, kind):
+        with self._db.tx() as c:
+            return c.one("SELECT * FROM season_picks WHERE user_id=? AND season=? AND kind=?",
+                         (user_id, str(season), kind))
+
+    def open_season_picks(self, season):
+        with self._db.tx() as c:
+            return c.all("SELECT * FROM season_picks WHERE season=? AND status='open'", (str(season),))
+
+    def settle_season_pick(self, user_id, season, kind, won):
+        """Идемпотентно: True только при первом закрытии. Верный прогноз приносит награду."""
+        with self._db.tx() as c:
+            row = c.one("SELECT reward FROM season_picks WHERE user_id=? AND season=? AND kind=? AND status='open'",
+                        (user_id, str(season), kind))
+            if row is None:
+                return False
+            c.run("UPDATE season_picks SET status=? WHERE user_id=? AND season=? AND kind=? AND status='open'",
+                  ("won" if won else "lost", user_id, str(season), kind))
+            if won:
+                c.run("UPDATE users SET coins=coins+? WHERE id=?", (row["reward"], user_id))
+            return True
 
     # ---------- достижения ----------
     def achievement_stats(self, user_id):

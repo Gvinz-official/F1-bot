@@ -42,10 +42,12 @@ function chartBlock() {
 
 async function titleView(rid) {
   const kind = S.titleKind || "drivers";
-  const [fight, prog] = await Promise.all([
+  const [fight, prog, pick] = await Promise.all([
     cached(`/api/title?kind=${kind}`, 60000),
     cached(`/api/progress?kind=${kind}&top=6`, 300000).catch(() => null),
+    api(`/api/season-pick?kind=${kind}`).catch(() => null),
   ]);
+  S.seasonPick = pick;
   S.chartData = prog ? { prog, kind } : null;
   const head = seg("grid-tab", [["drivers", t("drivers")], ["teams", t("teams")], ["title", t("title_tab")]], "title")
     + seg("title-kind", [["drivers", t("drivers")], ["teams", t("teams")]], kind);
@@ -70,10 +72,48 @@ async function titleView(rid) {
         <i class="tf-bar"><s style="width:${pct(r.max_possible)}%"></s><u style="width:${pct(r.points)}%"></u></i></span>
       <span class="val">${esc(fmt(r.points))}</span></div>`;
   }).join("");
-  setView(`<div class="tight">${head}</div>${card}
+  setView(`<div class="tight">${head}</div>${card}${seasonPickHtml(pick, kind)}
     <section>${secHead(t("title_who"))}<div class="list" style="margin-top:8px">${rows}</div><p class="fine">${esc(t("title_note"))}</p></section>
     <section>${secHead(t("chart_title"))}<div id="tf-chart" style="margin-top:8px">${chartBlock()}</div></section>`, rid);
 }
+
+/* Прогноз чемпиона сезона: без ставки, только награда за верный ответ (раньше выбрал, больше награда). */
+function seasonPickHtml(p, kind) {
+  if (!p) return "";
+  const sub = t(kind === "teams" ? "sp_sub_teams" : "sp_sub_drivers");
+  let inner;
+  if (p.pick) {
+    const st = { open: ["warn", t("sp_pending", { n: p.pick.reward })], won: ["ok", t("sp_won", { n: p.pick.reward })], lost: ["", t("sp_lost")] }[p.pick.status];
+    inner = `<div class="sp-pick"><b>${esc(p.pick.name)}</b>${badge(st[0], st[1])}</div>`;
+  } else if (p.open) {
+    inner = `<p class="t-cap" style="margin-bottom:12px">${esc(t("sp_reward", { n: p.reward }))}</p>
+      <button class="btn" data-act="sp-open">${esc(t("sp_choose"))}</button>`;
+  } else {
+    inner = `<p class="t-cap">${esc(t("sp_closed"))}</p>`;
+  }
+  return `<section class="panel sp"><h2 class="t-section" style="margin-bottom:2px">${esc(t("sp_title"))}</h2>
+    <p class="t-cap" style="margin-bottom:12px">${esc(sub)}</p>${inner}<p class="fine" style="margin-top:12px">${esc(t("sp_note"))}</p></section>`;
+}
+
+ACTIONS["sp-open"] = () => {
+  const p = S.seasonPick;
+  if (!p || !p.candidates.length) return;
+  const rows = p.candidates.map((c) => `<button class="row pick" data-act="sp-set" data-id="${esc(c.id)}" data-kind="${esc(p.kind)}" ${teamVar(c.team_id)}>
+    ${c.code ? `<span class="no">${esc(c.code)}</span>` : '<span class="swatch"></span>'}<span class="who"><b>${esc(c.name)}</b></span>
+    <span class="val soft">${esc(fmt(c.points))}</span></button>`).join("");
+  openSheet(`<h2 class="t-title" style="font-size:22px;margin-bottom:4px">${esc(t("sp_choose"))}</h2>
+    <p class="t-cap" style="margin-bottom:8px">${esc(t("sp_reward", { n: p.reward }))}</p><div class="list">${rows}</div>`);
+};
+ACTIONS["sp-set"] = async (el) => {
+  try {
+    await api("/api/season-pick", { method: "POST", body: { kind: el.dataset.kind, pick: el.dataset.id } });
+    closeSheet();
+    toast(t("sp_saved"), "good");
+    render();
+  } catch (e) {
+    toast(e.code === "closed" ? t("sp_closed") : e.code === "duplicate" ? t("sp_err_dup") : errorMessage(e), "bad");
+  }
+};
 
 ACTIONS["title-kind"] = (el) => { S.titleKind = el.dataset.v; S.chartFocus = null; haptic("select"); render(); };
 ACTIONS["chart-focus"] = (el) => {

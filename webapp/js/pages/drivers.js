@@ -29,7 +29,8 @@ PAGES.drivers = async function (rid) {
     (drv.rows || []).forEach((d) => { (byTeam[d.team_id] = byTeam[d.team_id] || []).push(d.code); });
     rows = data.rows.map((r) => teamRow(r, byTeam)).join("");
   }
-  setView(`<div class="tight">${head}</div><div class="list">${rows}</div>`, rid);
+  const cmp = kind === "drivers" ? `<button class="btn secondary" style="margin-bottom:12px" data-act="open" data-page="compare">${esc(t("cmp_btn"))}</button>` : "";
+  setView(`<div class="tight">${head}</div>${cmp}<div class="list">${rows}</div>`, rid);
 };
 
 function careerHtml(c) {

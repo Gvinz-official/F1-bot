@@ -17,9 +17,23 @@ from bot.config import (
     MAX_BET,
     MIN_BET,
     REACTION_DAILY_CAP,
+    SEASON_PICK_BASE,
+    SEASON_PICK_MAX,
+    SEASON_PICK_PER_ROUND,
     WEBAPP_DIR,
 )
-from bot.services import achievements, game, ics, quali, results as result_rows, sharecard, title as title_calc
+from bot.services import (
+    achievements,
+    compare,
+    game,
+    ics,
+    pitstops,
+    quali,
+    results as result_rows,
+    sharecard,
+    title as title_calc,
+)
+from bot.services.weather import WeatherClient
 from bot.services.models import norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
 from bot.web.auth import validate_init_data
@@ -32,6 +46,7 @@ TOKEN = web.AppKey("token", str)
 BOT_USERNAME = web.AppKey("bot_username", str)
 REACTION_TOKENS = web.AppKey("reaction_tokens", dict)
 SEND_PHOTO = web.AppKey("send_photo", object)
+WEATHER = web.AppKey("weather", object)
 SHARE_LAST = web.AppKey("share_last", dict)
 SHARE_COOLDOWN = 8  # секунд между отправками карточек одному человеку
 
@@ -273,12 +288,8 @@ async def api_favorite(request):
     return ok(out)
 
 
-async def api_title(request):
-    """Борьба за титул: кто ещё может стать чемпионом по оставшимся очкам."""
-    app = request.app
-    kind = request.query.get("kind", "drivers")
-    if kind not in ("drivers", "teams"):
-        return err("bad_request")
+async def title_state(app, kind):
+    """Зачёт и число оставшихся этапов: -> (сводка борьбы за титул, этапов осталось)."""
     f1 = app[F1]
     if kind == "drivers":
         rows = await load_standings(app)
@@ -289,7 +300,157 @@ async def api_title(request):
     now = datetime.now(timezone.utc)
     left = [r for r in schedule if (int(r["round"]) > st_round if st_round else not race_view(r, now)["done"])]
     sprints = sum(1 for r in left if r.get("Sprint") or r.get("SprintQualifying") or r.get("SprintShootout"))
-    return ok(title_calc.title_fight(rows, len(left), sprints, kind))
+    return title_calc.title_fight(rows, len(left), sprints, kind), len(left)
+
+
+async def api_title(request):
+    """Борьба за титул: кто ещё может стать чемпионом по оставшимся очкам."""
+    kind = request.query.get("kind", "drivers")
+    if kind not in ("drivers", "teams"):
+        return err("bad_request")
+    fight, _ = await title_state(request.app, kind)
+    return ok(fight)
+
+
+# ---------- прогноз чемпиона сезона ----------
+def season_pick_reward(left):
+    """Чем раньше прогноз, тем больше награда: база + бонус за каждый оставшийся этап."""
+    return min(SEASON_PICK_MAX, SEASON_PICK_BASE + SEASON_PICK_PER_ROUND * max(left, 0))
+
+
+async def current_season(app):
+    schedule = await app[F1].get_schedule()
+    return str(schedule[0]["season"]) if schedule else str(datetime.now(timezone.utc).year)
+
+
+async def api_season_pick(request):
+    app, u = request.app, request["user"]
+    kind = request.query.get("kind", "drivers")
+    if kind not in ("drivers", "teams"):
+        return err("bad_request")
+    fight, left = await title_state(app, kind)
+    season = await current_season(app)
+    mine = await app[DB].user_season_pick(u["id"], season, kind)
+    names = {r["id"]: r["name"] for r in fight["rows"]}
+    is_open = bool(fight["rows"]) and left > 0 and not fight["clinched"]
+    return ok({
+        "season": season, "kind": kind, "open": is_open, "reward": season_pick_reward(left), "left": left,
+        "pick": {"id": mine["pick"], "name": names.get(mine["pick"], pretty_id(mine["pick"])),
+                 "status": mine["status"], "reward": mine["reward"]} if mine else None,
+        "candidates": [
+            {"id": r["id"], "name": r["name"], "code": r.get("code", ""), "points": r["points"], "team_id": r.get("team_id", r["id"])}
+            for r in fight["rows"] if r["alive"]
+        ] if is_open and not mine else [],
+    })
+
+
+async def api_season_pick_set(request):
+    app, u = request.app, request["user"]
+    body = await read_json(request)
+    kind, pick = body.get("kind"), body.get("pick")
+    if kind not in ("drivers", "teams") or not isinstance(pick, str) or not ID_RE.match(pick):
+        return err("bad_request")
+    fight, left = await title_state(app, kind)
+    if not (fight["rows"] and left > 0 and not fight["clinched"]):
+        return err("closed", 409)
+    if pick not in {r["id"] for r in fight["rows"] if r["alive"]}:
+        return err("bad_pick")
+    reward = season_pick_reward(left)
+    status = await app[DB].place_season_pick(u["id"], await current_season(app), kind, pick, reward)
+    if status != "ok":
+        return err(status, 409)
+    return ok({"reward": reward})
+
+
+# ---------- сравнение пилотов ----------
+async def api_compare(request):
+    app = request.app
+    a_id, b_id = request.query.get("a", ""), request.query.get("b", "")
+    if not (ID_RE.match(a_id) and ID_RE.match(b_id)) or a_id == b_id:
+        return err("bad_request")
+    standings = {d["id"]: d for d in await load_standings(app)}
+    if a_id not in standings or b_id not in standings:
+        return err("not_found", 404)
+    f1 = app[F1]
+
+    async def optional(coro):
+        try:
+            return await coro
+        except httpx.HTTPError:
+            return None  # статистика необязательна: без неё строки просто пропадают
+
+    async def side(did):
+        season, career = await asyncio.gather(
+            optional(f1.get_driver_season_stats(did)), optional(f1.get_driver_career(did)))
+        return {"standing": standings[did], "season": season, "career": career}
+
+    a, b = await asyncio.gather(side(a_id), side(b_id))
+    progress_data = await optional(f1.get_points_progress())
+
+    def head(side_):
+        st = side_["standing"]
+        return {k: st.get(k, "") for k in ("id", "name", "code", "number", "team", "team_id")}
+
+    return ok({
+        "a": head(a), "b": head(b), "rows": compare.build_compare(a, b),
+        "h2h": compare.points_head_to_head(progress_data, a_id, b_id) if progress_data else None,
+    })
+
+
+# ---------- трасса, погода, пит-стопы ----------
+async def find_race(app, rnd):
+    if not ROUND_RE.match(rnd or ""):
+        return None
+    return next((r for r in await app[F1].get_schedule() if int(r["round"]) == int(rnd)), None)
+
+
+async def api_circuit(request):
+    app = request.app
+    race = await find_race(app, request.query.get("round"))
+    if race is None:
+        return err("not_found", 404)
+    circuit = race["Circuit"]
+    loc = circuit.get("Location", {})
+    try:
+        winners = await app[F1].get_circuit_winners(circuit.get("circuitId", ""))
+    except httpx.HTTPError:
+        winners = []
+    return ok({
+        "id": circuit.get("circuitId", ""), "name": circuit.get("circuitName", ""),
+        "place": loc.get("locality", ""), "country": loc.get("country", ""),
+        "winners": winners,
+    })
+
+
+async def api_weather(request):
+    app = request.app
+    race = await find_race(app, request.query.get("round"))
+    if race is None:
+        return err("not_found", 404)
+    try:
+        return ok(await app[WEATHER].weekend(race))
+    except (KeyError, ValueError):
+        return ok({"status": "unavailable", "days": []})
+
+
+async def api_pitstops(request):
+    app = request.app
+    season, rnd = request.query.get("season", ""), request.query.get("round", "")
+    if not YEAR_RE.match(season) or not ROUND_RE.match(rnd):
+        return err("bad_request")
+    f1 = app[F1]
+    stops = await f1.get_pitstops(season, rnd)
+    names = {}
+    if stops:
+        try:
+            race = await f1.get_results_any(season, rnd)
+        except httpx.HTTPError:
+            race = None
+        for r in (race or {}).get("Results", []):
+            d = r.get("Driver", {})
+            if d.get("driverId"):
+                names[d["driverId"]] = f"{d.get('givenName', '')} {d.get('familyName', '')}".strip()
+    return ok(pitstops.summarize(stops, names))
 
 
 async def api_progress(request):
@@ -675,7 +836,7 @@ async def api_leaderboard(request):
     })
 
 
-def create_app(token, db, f1, bot_username="", send_photo=None):
+def create_app(token, db, f1, bot_username="", send_photo=None, weather=None):
     app = web.Application(middlewares=[errors_mw, auth_mw], client_max_size=64 * 1024)
     app[TOKEN] = token
     app[DB] = db
@@ -683,6 +844,7 @@ def create_app(token, db, f1, bot_username="", send_photo=None):
     app[BOT_USERNAME] = bot_username
     app[REACTION_TOKENS] = {}
     app[SHARE_LAST] = {}
+    app[WEATHER] = weather or WeatherClient()
     if send_photo is not None:
         app[SEND_PHOTO] = send_photo
     app.on_response_prepare.append(no_cache)
@@ -715,6 +877,12 @@ def create_app(token, db, f1, bot_username="", send_photo=None):
     r.add_post("/api/reaction/start", api_reaction_start)
     r.add_post("/api/reaction/finish", api_reaction_finish)
     r.add_get("/api/leaderboard", api_leaderboard)
+    r.add_get("/api/compare", api_compare)
+    r.add_get("/api/circuit", api_circuit)
+    r.add_get("/api/weather", api_weather)
+    r.add_get("/api/pitstops", api_pitstops)
+    r.add_get("/api/season-pick", api_season_pick)
+    r.add_post("/api/season-pick", api_season_pick_set)
     r.add_get("/api/achievements", api_achievements)
     r.add_get("/api/leagues", api_leagues)
     r.add_post("/api/leagues", api_league_create)
