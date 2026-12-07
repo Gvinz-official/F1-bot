@@ -9,7 +9,7 @@ from aiohttp import web
 
 from bot import config
 from bot.db import Database
-from bot.handlers import common, menu, races, stats
+from bot.handlers import admin, common, menu, races, stats
 from bot.keyboards.menu import app_markup
 from bot.middlewares import UserMiddleware
 from bot.services.f1_client import F1Client
@@ -96,6 +96,7 @@ async def main():
     dp = Dispatcher(f1=f1, db=db)
     dp.message.outer_middleware(UserMiddleware(db))
     dp.callback_query.outer_middleware(UserMiddleware(db))
+    dp.include_router(admin.router)
     dp.include_router(common.router)
     dp.include_router(races.router)
     dp.include_router(menu.router)

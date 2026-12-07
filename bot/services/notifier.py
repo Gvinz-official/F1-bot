@@ -84,7 +84,7 @@ class Notifier:
                 marker = f"{race['season']}:{race['round']}:{key}:{lead}"
                 if not await self._first_time(marker):  # отметка до рассылки: не слать дважды
                     continue
-                await self._broadcast(self._reminder_text(race, key, dt, lead))
+                await self._broadcast(self._reminder_text(race, key, dt, lead), kind="remind")
 
     @staticmethod
     def _reminder_text(race, key, dt, lead):
@@ -98,9 +98,10 @@ class Notifier:
             return t(lang, "notif_live", **fields)
         return build
 
-    async def _broadcast(self, build, extra=None):
-        """extra(lang) -> дополнительные параметры отправки (например, картинка)."""
-        for user in await self.db.notify_users():
+    async def _broadcast(self, build, extra=None, kind=None):
+        """extra(lang) -> дополнительные параметры отправки (например, картинка).
+        kind: вид сообщения (remind/results/...), у каждого человека есть свой выключатель."""
+        for user in await self.db.notify_users(kind):
             tz = user["tz"] or DEFAULT_TIMEZONE
             more = extra(user["lang"]) if extra else {}
             await self.send(user["id"], build(user["lang"], tz), user["lang"], **more)
@@ -146,7 +147,7 @@ class Notifier:
                     continue
                 rows, raw = data
                 name = race["raceName"]
-                await self._broadcast(lambda lang, tz, k=key, n=name, r=rows: sessionmsg.format_message(lang, k, n, r))
+                await self._broadcast(lambda lang, tz, k=key, n=name, r=rows: sessionmsg.format_message(lang, k, n, r), kind="results")
                 await self._fan_session(race, key, raw)
 
     async def _fan_session(self, race, key, raw):
@@ -205,7 +206,7 @@ class Notifier:
             if not await self.db.settle_season_pick(pick["user_id"], season, pick["kind"], won):
                 continue
             user = await self.db.get_user(pick["user_id"])
-            if not user:
+            if not user or not (user["notify"] and user["n_bets"]) or user["banned"]:
                 continue
             lang = user["lang"]
             text = t(
@@ -235,7 +236,7 @@ class Notifier:
             return
         for bet in await settle_pending(self.db, self.f1, now):
             user = await self.db.get_user(bet["user_id"])
-            if not user:
+            if not user or not (user["notify"] and user["n_bets"]) or user["banned"]:
                 continue
             lang = user["lang"]
             key = {"won": "bet_won", "lost": "bet_lost", "void": "bet_void"}[bet["status"]]

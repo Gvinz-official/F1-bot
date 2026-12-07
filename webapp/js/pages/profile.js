@@ -37,6 +37,8 @@ PAGES.profile = async function (rid) {
           <label class="switch"><input type="checkbox" data-act="notify" ${me.notify ? "checked" : ""} aria-label="${esc(t("reminders"))}"><span></span></label></div>
       </div></section>
     <button class="btn secondary" data-act="fb-open">${esc(t("fb_btn"))}</button>
+    <button class="btn secondary" data-act="open" data-page="notifications">${esc(t("notif_settings"))}</button>
+    ${me.is_admin ? `<button class="btn secondary" data-act="open" data-page="admin">Админка</button>` : ""}
     ${me.invite_link ? `<button class="btn btn-grad" data-act="invite">${esc(t("invite"))}</button>` : ""}
     <button class="btn secondary" data-act="share" data-kind="profile">${esc(t("share_profile"))}</button>
     <section>${secHead(t("bet_history"))}
@@ -49,9 +51,13 @@ PAGES.notifications = async function (rid) {
   setTitle(t("notifications"));
   const me = await api("/api/me");
   S.me = me;
-  setView(`<section class="list" style="border-top:0"><div class="setting"><div class="txt"><b>${esc(t("reminders"))}</b><span>${esc(t("reminders_sub"))}</span></div>
-      <label class="switch"><input type="checkbox" data-act="notify" ${me.notify ? "checked" : ""} aria-label="${esc(t("reminders"))}"><span></span></label></div></section>
-    <p class="t-cap">${esc(t("notif_sub"))}</p>`, rid);
+  const sw = (act, checked, label, extra) => `<label class="switch"><input type="checkbox" data-act="${act}" ${extra || ""} ${checked ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
+  const row = (k) => `<div class="setting"><div class="txt"><b>${esc(t("nk_" + k))}</b><span>${esc(t("nk_" + k + "_sub"))}</span></div>
+      ${sw("notif-kind", me.notif[k], t("nk_" + k), `data-k="${k}" ${me.notify ? "" : "disabled"}`)}</div>`;
+  setView(`<section class="list" style="border-top:0"><div class="setting"><div class="txt"><b>${esc(t("notif_all"))}</b><span>${esc(t("notif_all_sub"))}</span></div>
+      ${sw("notify", me.notify, t("notif_all"))}</div></section>
+    <section class="list notif-kinds" style="border-top:0">${["remind", "results", "fav", "bets"].map(row).join("")}</section>
+    <p class="t-cap" id="notif-hint"${me.notify ? " hidden" : ""}>${esc(t("notif_off_hint"))}</p>`, rid);
 };
 
 /* Предложения: текст уходит на сервер (проверка длины и лимитов там же) и владельцу в Telegram. */

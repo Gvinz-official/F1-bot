@@ -77,6 +77,8 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS feedback(
         id {BIGID}, user_id BIGINT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS idx_feedback_user ON feedback(user_id, id)",
+    """CREATE TABLE IF NOT EXISTS admin_log(
+        id {BIGID}, admin_id BIGINT NOT NULL, action TEXT NOT NULL, target TEXT, detail TEXT, created_at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS achievements(
         user_id BIGINT NOT NULL, key TEXT NOT NULL, earned_at TEXT NOT NULL,
         PRIMARY KEY(user_id, key))""",
@@ -84,6 +86,17 @@ SCHEMA = [
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # без похожих символов: 0/O, 1/I
 
 MIGRATE_COLUMNS = ("fav_driver", "fav_team")  # колонки, добавленные после первого релиза
+# (таблица, колонка, тип): добавляются к уже существующей базе при запуске
+MIGRATE_MORE = (
+    ("users", "n_remind", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "n_results", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "n_fav", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "n_bets", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "banned", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "last_seen", "TEXT"),
+    ("feedback", "status", "TEXT NOT NULL DEFAULT 'new'"),
+)
+NOTIFY_KINDS = {"remind": "n_remind", "results": "n_results", "fav": "n_fav", "bets": "n_bets"}
 RU_LIKE = {"ru", "uk", "be", "kk", "ky", "tg", "hy", "az"}  # uz теперь отдельный язык
 
 
@@ -136,6 +149,9 @@ class _Sqlite:
         for col in MIGRATE_COLUMNS:
             if col not in have:
                 self.conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
+        for table, col, kind in MIGRATE_MORE:
+            if col not in {row[1] for row in self.conn.execute(f"PRAGMA table_info({table})")}:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         self.conn.commit()
 
     @contextmanager
@@ -166,6 +182,8 @@ class _Postgres:
                 c.run(stmt.replace("{BIGID}", "BIGSERIAL PRIMARY KEY"))
             for col in MIGRATE_COLUMNS:
                 c.run(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col} TEXT")
+            for table, col, kind in MIGRATE_MORE:
+                c.run(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {kind}")
 
     @contextmanager
     def tx(self):
@@ -204,6 +222,9 @@ class _Store:
                 )
             elif row["name"] != name or row["username"] != username:
                 c.run("UPDATE users SET name=?, username=? WHERE id=?", (name, username, user_id))
+            seen = row["last_seen"] if row else None
+            if seen is None or seen < (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat():
+                c.run("UPDATE users SET last_seen=? WHERE id=?", (_now(), user_id))
             return c.one("SELECT * FROM users WHERE id=?", (user_id,))
 
     def get_user(self, user_id):
@@ -227,15 +248,90 @@ class _Store:
     def favorite_fans(self):
         """Болельщики с включёнными уведомлениями: кто какого пилота выбрал."""
         with self._db.tx() as c:
-            return c.all("SELECT id, lang, tz, fav_driver FROM users WHERE notify=1 AND fav_driver IS NOT NULL")
+            return c.all("SELECT id, lang, tz, fav_driver FROM users WHERE notify=1 AND banned=0 AND n_fav=1 AND fav_driver IS NOT NULL")
 
     def set_notify(self, user_id, value):
         with self._db.tx() as c:
             c.run("UPDATE users SET notify=? WHERE id=?", (1 if value else 0, user_id))
 
-    def notify_users(self):
+    def notify_users(self, kind=None):
+        """Кому слать: общий выключатель, бан и (если указан) отдельный выключатель этого вида сообщений."""
+        extra = f" AND {NOTIFY_KINDS[kind]}=1" if kind else ""
         with self._db.tx() as c:
-            return c.all("SELECT id, lang, tz FROM users WHERE notify=1")
+            return c.all(f"SELECT id, lang, tz FROM users WHERE notify=1 AND banned=0{extra}")
+
+    def set_notif(self, user_id, kind, value):
+        with self._db.tx() as c:
+            c.run(f"UPDATE users SET {NOTIFY_KINDS[kind]}=? WHERE id=?", (1 if value else 0, user_id))
+
+    # ---------- админка ----------
+    def stats(self):
+        now = datetime.now(timezone.utc)
+        day, week = (now - timedelta(days=1)).isoformat(), (now - timedelta(days=7)).isoformat()
+        with self._db.tx() as c:
+            n = lambda sql, *a: c.one(sql, a)["n"]
+            return {
+                "users": n("SELECT COUNT(*) AS n FROM users"),
+                "new_24h": n("SELECT COUNT(*) AS n FROM users WHERE created_at>?", day),
+                "new_7d": n("SELECT COUNT(*) AS n FROM users WHERE created_at>?", week),
+                "active_24h": n("SELECT COUNT(*) AS n FROM users WHERE last_seen>?", day),
+                "active_7d": n("SELECT COUNT(*) AS n FROM users WHERE last_seen>?", week),
+                "notify_on": n("SELECT COUNT(*) AS n FROM users WHERE notify=1 AND banned=0"),
+                "banned": n("SELECT COUNT(*) AS n FROM users WHERE banned=1"),
+                "langs": {r["lang"]: r["n"] for r in c.all("SELECT lang, COUNT(*) AS n FROM users GROUP BY lang")},
+                "bets": n("SELECT COUNT(*) AS n FROM bets"),
+                "bets_open": n("SELECT COUNT(*) AS n FROM bets WHERE status='open'"),
+                "leagues": n("SELECT COUNT(*) AS n FROM leagues"),
+                "season_picks": n("SELECT COUNT(*) AS n FROM season_picks"),
+                "feedback_new": n("SELECT COUNT(*) AS n FROM feedback WHERE status='new'"),
+                "feedback": n("SELECT COUNT(*) AS n FROM feedback"),
+            }
+
+    def find_user(self, query):
+        """Пользователь по Telegram ID или @username."""
+        q = str(query or "").strip().lstrip("@")
+        with self._db.tx() as c:
+            if q.lstrip("-").isdigit():
+                return c.one("SELECT * FROM users WHERE id=?", (int(q),))
+            return c.one("SELECT * FROM users WHERE LOWER(username)=?", (q.lower(),)) if q else None
+
+    def grant_coins(self, user_id, delta):
+        """Монеты не уходят ниже нуля. -> новый баланс или None, если пользователя нет."""
+        with self._db.tx() as c:
+            if c.one("SELECT id FROM users WHERE id=?", (user_id,)) is None:
+                return None
+            c.run("UPDATE users SET coins = CASE WHEN coins + ? < 0 THEN 0 ELSE coins + ? END WHERE id=?",
+                  (delta, delta, user_id))
+            return c.one("SELECT coins FROM users WHERE id=?", (user_id,))["coins"]
+
+    def set_banned(self, user_id, banned):
+        with self._db.tx() as c:
+            n = c.run("UPDATE users SET banned=? WHERE id=?", (1 if banned else 0, user_id))
+            return n == 1
+
+    def list_feedback(self, status=None, limit=20):
+        with self._db.tx() as c:
+            where, args = ("WHERE f.status=?", (status, limit)) if status else ("", (limit,))
+            return c.all(
+                "SELECT f.id, f.user_id, f.text, f.status, f.created_at, u.name, u.username FROM feedback f "
+                f"LEFT JOIN users u ON u.id=f.user_id {where} ORDER BY f.id DESC LIMIT ?", args)
+
+    def get_feedback(self, fid):
+        with self._db.tx() as c:
+            return c.one("SELECT * FROM feedback WHERE id=?", (int(fid),))
+
+    def set_feedback_status(self, fid, status):
+        with self._db.tx() as c:
+            return c.run("UPDATE feedback SET status=? WHERE id=?", (status, int(fid))) == 1
+
+    def log_admin(self, admin_id, action, target="", detail=""):
+        with self._db.tx() as c:
+            c.run("INSERT INTO admin_log(admin_id,action,target,detail,created_at) VALUES(?,?,?,?,?)",
+                  (admin_id, action, str(target)[:64], str(detail)[:500], _now()))
+
+    def recent_admin_log(self, limit=15):
+        with self._db.tx() as c:
+            return c.all("SELECT * FROM admin_log ORDER BY id DESC LIMIT ?", (limit,))
 
     def add_coins(self, user_id, delta):
         with self._db.tx() as c:

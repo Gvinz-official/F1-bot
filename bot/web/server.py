@@ -13,6 +13,7 @@ import httpx
 from aiohttp import web
 
 from bot.config import (
+    ADMIN_IDS,
     DEV_MODE,
     FEEDBACK_MAX,
     FEEDBACK_MIN,
@@ -43,6 +44,7 @@ from bot.services import (
 from bot.services.weather import WeatherClient
 from bot.services.models import norm_constructor, norm_result, norm_standing
 from bot.utils.dates import parse_dt, race_sessions, to_iso, valid_tz
+from bot.db import NOTIFY_KINDS
 from bot.web.auth import validate_init_data
 from bot.web.security import RateLimiter, add_security_headers, client_ip
 
@@ -206,6 +208,8 @@ async def auth_mw(request, handler):
     request["user"] = await app[DB].upsert_user(
         user["id"], name, user.get("username"), user.get("language_code")
     )
+    if request["user"]["banned"]:
+        return err("banned", 403)
     return await handler(request)
 
 
@@ -234,6 +238,8 @@ async def api_me(request):
         "lang": u["lang"],
         "tz": u["tz"],
         "notify": bool(u["notify"]),
+        "notif": {k: bool(u[col]) for k, col in NOTIFY_KINDS.items()},
+        "is_admin": u["id"] in ADMIN_IDS,
         "coins": u["coins"],
         "streak": u["streak"],
         "daily_available": u["last_daily"] != today,
@@ -258,6 +264,12 @@ async def api_settings(request):
         if not isinstance(body["notify"], bool):
             return err("bad_notify")
         await db.set_notify(u["id"], body["notify"])
+    if "notif" in body:
+        prefs = body["notif"]
+        if not isinstance(prefs, dict) or not all(k in NOTIFY_KINDS and isinstance(v, bool) for k, v in prefs.items()):
+            return err("bad_notif")
+        for k, v in prefs.items():
+            await db.set_notif(u["id"], k, v)
     for key in ("fav_driver", "fav_team"):
         if key in body:
             value = body[key]
@@ -712,6 +724,87 @@ async def api_reaction_finish(request):
     return ok(result)
 
 
+# ---------- админка (только ADMIN_IDS; проверка по подписанному ID) ----------
+MAX_GRANT = 100_000
+
+
+def admin_only(handler):
+    async def wrapper(request):
+        uid = request["user"]["id"]
+        if uid not in ADMIN_IDS:
+            log.warning("Попытка доступа к админке: %s", uid)
+            return err("forbidden", 403)
+        return await handler(request)
+    return wrapper
+
+
+def user_view(u):
+    return {"id": u["id"], "name": u["name"], "username": u.get("username"), "lang": u["lang"], "coins": u["coins"],
+            "streak": u["streak"], "notify": bool(u["notify"]), "banned": bool(u["banned"]),
+            "created_at": u["created_at"], "last_seen": u.get("last_seen")}
+
+
+@admin_only
+async def api_admin_stats(request):
+    return ok(await request.app[DB].stats())
+
+
+@admin_only
+async def api_admin_feedback(request):
+    status = request.query.get("status", "new")
+    if status not in ("new", "read", "all"):
+        return err("bad_request")
+    rows = await request.app[DB].list_feedback(None if status == "all" else status, 50)
+    return ok({"items": [{"id": r["id"], "user_id": r["user_id"], "name": r["name"], "username": r["username"],
+                          "text": r["text"], "status": r["status"], "created_at": r["created_at"]} for r in rows]})
+
+
+@admin_only
+async def api_admin_feedback_read(request):
+    fid = request.match_info["id"]
+    if not fid.isdigit():
+        return err("bad_request")
+    if not await request.app[DB].set_feedback_status(fid, "read"):
+        return err("not_found", 404)
+    await request.app[DB].log_admin(request["user"]["id"], "feedback_read", fid)
+    return ok()
+
+
+@admin_only
+async def api_admin_user(request):
+    u = await request.app[DB].find_user(request.query.get("q", "")[:64])
+    return ok({"user": user_view(u) if u else None})
+
+
+@admin_only
+async def api_admin_grant(request):
+    app, admin = request.app, request["user"]
+    body = await read_json(request)
+    uid, amount = body.get("user_id"), body.get("amount")
+    if not is_int(uid) or not is_int(amount) or amount == 0 or abs(amount) > MAX_GRANT:
+        return err("bad_request")
+    coins = await app[DB].grant_coins(uid, amount)
+    if coins is None:
+        return err("not_found", 404)
+    await app[DB].log_admin(admin["id"], "grant", uid, str(amount))
+    return ok({"coins": coins})
+
+
+@admin_only
+async def api_admin_ban(request):
+    app, admin = request.app, request["user"]
+    body = await read_json(request)
+    uid, banned = body.get("user_id"), body.get("banned")
+    if not is_int(uid) or not isinstance(banned, bool):
+        return err("bad_request")
+    if uid in ADMIN_IDS:
+        return err("cannot_ban_admin", 409)
+    if not await app[DB].set_banned(uid, banned):
+        return err("not_found", 404)
+    await app[DB].log_admin(admin["id"], "ban" if banned else "unban", uid)
+    return ok()
+
+
 # ---------- предложения ----------
 async def api_feedback(request):
     """Предложение от пользователя: сохраняем в базу и пересылаем владельцу в Telegram."""
@@ -943,5 +1036,11 @@ def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, no
     r.add_post("/api/leagues/{id}/leave", api_league_leave)
     r.add_post("/api/share", api_share)
     r.add_post("/api/feedback", api_feedback)
+    r.add_get("/api/admin/stats", api_admin_stats)
+    r.add_get("/api/admin/feedback", api_admin_feedback)
+    r.add_post("/api/admin/feedback/{id}/read", api_admin_feedback_read)
+    r.add_get("/api/admin/user", api_admin_user)
+    r.add_post("/api/admin/grant", api_admin_grant)
+    r.add_post("/api/admin/ban", api_admin_ban)
     r.add_static("/static/", WEBAPP_DIR, show_index=False)
     return app

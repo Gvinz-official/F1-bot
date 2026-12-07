@@ -25,10 +25,24 @@ document.addEventListener("change", async (ev) => {
   const el = ev.target;
   if (!el.dataset || !el.dataset.act) return;
   if (el.tagName === "SELECT") return ACTIONS[el.dataset.act] && ACTIONS[el.dataset.act](el);
+  if (el.dataset.act === "notif-kind") {
+    try {
+      await api("/api/settings", { method: "POST", body: { notif: { [el.dataset.k]: el.checked } } });
+      if (S.me && S.me.notif) S.me.notif[el.dataset.k] = el.checked;
+      toast(t("saved"), "good");
+    } catch (e) {
+      el.checked = !el.checked;
+      toast(errorMessage(e), "bad");
+    }
+    return;
+  }
   if (el.dataset.act === "notify") {
     try {
       await api("/api/settings", { method: "POST", body: { notify: el.checked } });
       S.me.notify = el.checked;
+      document.querySelectorAll('[data-act="notif-kind"]').forEach((box) => { box.disabled = !el.checked; });
+      const hint = $("#notif-hint");
+      if (hint) hint.hidden = el.checked;
       toast(t("saved"), "good");
     } catch (e) {
       el.checked = !el.checked;

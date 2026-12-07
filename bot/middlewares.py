@@ -15,6 +15,8 @@ class UserMiddleware(BaseMiddleware):
             user = await self.db.upsert_user(
                 tg_user.id, tg_user.full_name, tg_user.username, tg_user.language_code
             )
+            if user["banned"]:
+                return None  # заблокированным бот не отвечает
             data["user"] = user
             data["lang"] = user["lang"]
             data["tz"] = user["tz"] or DEFAULT_TIMEZONE
