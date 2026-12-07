@@ -24,6 +24,9 @@ L = {
         "caption_reaction": "My reaction time at the lights: {ms} ms. Can you beat it?",
         "caption_profile": "My F1 Tracker profile. Join me!",
         "join": "Join:",
+        "wrapped": "My F1 season", "bets_won": "bets won", "win_rate": "Win rate", "net": "Net coins",
+        "quiz": "Quiz answers", "rank": "Rank", "replay": "Replay points",
+        "caption_wrapped": "My F1 Tracker season {season}. Can you beat it?",
     },
     "ru": {
         "bet": "Мой прогноз", "reaction": "Моя реакция", "profile": "Мой профиль F1 Tracker",
@@ -35,6 +38,9 @@ L = {
         "caption_reaction": "Моя реакция на старте: {ms} мс. Сможешь быстрее?",
         "caption_profile": "Мой профиль в F1 Tracker. Присоединяйся!",
         "join": "Присоединяйся:",
+        "wrapped": "Мой сезон Ф1", "bets_won": "ставок выиграно", "win_rate": "Точность", "net": "Итог в монетах",
+        "quiz": "Верных ответов", "rank": "Место", "replay": "Очки повторов",
+        "caption_wrapped": "Мой сезон {season} в F1 Tracker. Сможешь лучше?",
     },
     "uz": {
         "bet": "Mening bashoratim", "reaction": "Mening reaksiyam", "profile": "F1 Tracker profilim",
@@ -46,6 +52,9 @@ L = {
         "caption_reaction": "Startdagi reaksiyam: {ms} ms. Tezroq bo'la olasizmi?",
         "caption_profile": "F1 Tracker'dagi profilim. Qo'shiling!",
         "join": "Qo'shiling:",
+        "wrapped": "Mening F1 mavsumim", "bets_won": "garov yutildi", "win_rate": "Aniqlik", "net": "Tangalardagi natija",
+        "quiz": "To'g'ri javoblar", "rank": "O'rin", "replay": "Takror ochkolari",
+        "caption_wrapped": "F1 Tracker'dagi {season} mavsumim. Yaxshiroq qila olasizmi?",
     },
 }
 
@@ -58,7 +67,7 @@ def caption(lang, kind, data, link=""):
     """Подпись под картинкой (HTML: имя и гонка экранируются при сборке в сервере)."""
     s = texts(lang)
     race = quali.race_title(lang, data.get("race", "")) if data.get("race") else ""
-    text = s["caption_" + kind].format(race=race, ms=data.get("ms", ""))
+    text = s["caption_" + kind].format(race=race, ms=data.get("ms", ""), season=data.get("season", ""))
     return f"{text}\n\n{s['join']} {link}".strip() if link else text
 
 
@@ -70,7 +79,7 @@ def _chip(d, x, y, w, label, value, bold, medium, muted, white, accent=None):
 
 
 def render_share_card(lang, kind, data):
-    """PNG (bytes). kind: 'bet' | 'reaction' | 'profile'."""
+    """PNG (bytes). kind: 'bet' | 'reaction' | 'profile' | 'wrapped'."""
     from PIL import Image, ImageDraw, ImageFilter
 
     s = texts(lang)
@@ -120,6 +129,15 @@ def render_share_card(lang, kind, data):
                    font=medium(34), fill=muted, anchor="ls")
         _chip(d, PAD, 700, half, s["odds"], f"{data['odds']:.2f}", bold, medium, muted, white, card.GOLD)
         _chip(d, PAD + half + gap, 700, half, s["stake"], str(data["stake"]), bold, medium, muted, white)
+    elif kind == "wrapped":
+        d.text((px(PAD), px(470)), f"{data['bets_won']}/{data['bets_settled']}", font=bold(170), fill=white, anchor="ls")
+        d.text((px(PAD), px(530)), f"{s['bets_won']} · {data['season']}", font=medium(32), fill=muted, anchor="ls")
+        rate = f"{data['win_rate']}%" if data.get("win_rate") is not None else "-"
+        net = f"{data['net']:+,}".replace(",", " ")
+        _chip(d, PAD, 590, half, s["win_rate"], rate, bold, medium, muted, white, card.PURPLE)
+        _chip(d, PAD + half + gap, 590, half, s["net"], net, bold, medium, muted, white, card.GOLD)
+        _chip(d, PAD, 590 + 118 + gap, half, s["quiz"], str(data["quiz_correct"]), bold, medium, muted, white)
+        _chip(d, PAD + half + gap, 590 + 118 + gap, half, s["rank"], f"#{data['rank']}", bold, medium, muted, white)
     else:  # profile
         d.text((px(PAD), px(470)), f"{data['coins']:,}".replace(",", " "), font=bold(120), fill=card.GOLD, anchor="ls")
         d.text((px(PAD), px(520)), s["coins"], font=medium(32), fill=muted, anchor="ls")

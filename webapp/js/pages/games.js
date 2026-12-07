@@ -207,8 +207,8 @@ async function topHtml() {
   const scopeSeg = seg("scope", ["global", "friends", "leagues"].map((k) => [k, t("scope_" + k)]), S.scope);
   if (S.scope === "leagues") return leaguesHtml(scopeSeg);
   const data = await api(`/api/leaderboard?scope=${S.scope}&board=${S.board}`);
-  const boardSeg = seg("board", ["coins", "reaction"].map((k) => [k, t("board_" + k)]), S.board);
-  const value = (v) => (S.board === "coins" ? fmt(v) : v + " ms");
+  const boardSeg = seg("board", ["coins", "reaction", "quiz"].map((k) => [k, t("board_" + k)]), S.board);
+  const value = (v) => (S.board === "coins" || S.board === "quiz" ? fmt(v) : v + " ms");
   const rows = data.rows.length
     ? `<div class="list">${data.rows.map((r) => `<div class="row${r.me ? " me" : ""}">
         <span class="pos">${r.rank}</span><span class="who"><b>${esc(r.name)}</b></span><span class="val">${esc(value(r.value))}</span></div>`).join("")}</div>`

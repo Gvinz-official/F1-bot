@@ -20,6 +20,9 @@ ACHIEVEMENTS = (
     ("friends_5", "friends", 5, "ge"),
     ("league_join", "leagues", 1, "ge"),
     ("coins_5000", "coins", 5000, "ge"),
+    ("quiz_10", "quiz_correct", 10, "ge"),
+    ("quiz_perfect", "quiz_perfect", 1, "ge"),
+    ("replay_perfect", "replay_perfect", 1, "ge"),
 )
 KEYS = tuple(a[0] for a in ACHIEVEMENTS)
 

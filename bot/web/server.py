@@ -34,12 +34,16 @@ from bot.services import (
     achievements,
     compare,
     game,
+    history,
     ics,
     pitstops,
     quali,
+    quiz,
+    replay,
     results as result_rows,
     sharecard,
     title as title_calc,
+    wrapped,
 )
 from bot.services.weather import WeatherClient
 from bot.services.models import norm_constructor, norm_result, norm_standing
@@ -58,6 +62,8 @@ REACTION_TOKENS = web.AppKey("reaction_tokens", dict)
 SEND_PHOTO = web.AppKey("send_photo", object)
 WEATHER = web.AppKey("weather", object)
 SHARE_LAST = web.AppKey("share_last", dict)
+REPLAYS = web.AppKey("replays", dict)
+HISTORY_CACHE = web.AppKey("history_cache", dict)
 LIMIT_ANON = web.AppKey("limit_anon", RateLimiter)
 LIMIT_READ = web.AppKey("limit_read", RateLimiter)
 LIMIT_WRITE = web.AppKey("limit_write", RateLimiter)
@@ -805,6 +811,120 @@ async def api_admin_ban(request):
     return ok()
 
 
+# ---------- межсезонье: викторина, повторы, история, итоги сезона ----------
+def today_utc():
+    return datetime.now(timezone.utc).date()
+
+
+async def api_quiz(request):
+    app, u = request.app, request["user"]
+    day = today_utc().isoformat()
+    data = await quiz.get_day(app[DB], app[F1], day)
+    answers = await app[DB].quiz_answers(u["id"], day)
+    items = quiz.public_view(data, u["lang"], answers)
+    return ok({"day": day, "reward": quiz.REWARD, "questions": items, "done": len(answers) >= len(items),
+               "earned": sum(a["reward"] for a in answers.values()), "totals": await app[DB].quiz_totals(u["id"])})
+
+
+async def api_quiz_answer(request):
+    app, u = request.app, request["user"]
+    body = await read_json(request)
+    idx, choice = body.get("idx"), body.get("choice")
+    day = today_utc().isoformat()
+    data = await quiz.get_day(app[DB], app[F1], day)
+    if not is_int(idx) or not is_int(choice) or not 0 <= idx < len(data["qs"]):
+        return err("bad_request")
+    q = data["qs"][idx]
+    if not 0 <= choice < len(q["opts"]["en"]):
+        return err("bad_request")
+    correct = choice == q["correct"]
+    status, coins = await app[DB].record_quiz_answer(u["id"], day, idx, choice, correct, quiz.REWARD)
+    if status == "duplicate":
+        return err("already_answered", 409)
+    items, fresh = await achievements.refresh(app[DB], u["id"])
+    return ok({"correct": correct, "right": q["correct"], "reward": quiz.REWARD if correct else 0, "coins": coins, "new": fresh})
+
+
+async def api_history(request):
+    app = request.app
+    today = today_utc()
+    cache = app[HISTORY_CACHE]
+    if cache.get("day") != today:
+        try:
+            cache.update(day=today, items=await history.this_week(app[F1], today))
+        except Exception as e:  # блок необязателен
+            log.info("История недоступна: %s", e)
+            return ok({"items": []})
+    return ok({"items": cache["items"]})
+
+
+async def api_replay_new(request):
+    app, u = request.app, request["user"]
+    day = today_utc().isoformat()
+    left = replay.DAILY_PLAYS - await app[DB].replay_today(u["id"], day)
+    if left <= 0:
+        return err("replay_limit", 429)
+    tokens = app[REPLAYS]
+    now = time.monotonic()
+    for key in [k for k, v in tokens.items() if now - v["at"] > 1800]:
+        tokens.pop(key, None)
+    race = await replay.pick_race(app[F1])
+    if race is None:
+        return err("upstream", 502)
+    token = secrets.token_urlsafe(12)
+    tokens[token] = {"user": u["id"], "at": now, "season": race["season"], "round": race["round"], "podium": race["podium"],
+                     "ids": {d["id"] for d in race["drivers"]}, "names": {d["id"]: d["name"] for d in race["drivers"]}}
+    return ok({"token": token, "plays_left": left - 1,
+               "race": {"name": race["name"], "season": race["season"]}, "drivers": race["drivers"]})
+
+
+async def api_replay_guess(request):
+    app, u = request.app, request["user"]
+    body = await read_json(request)
+    guess = body.get("guess")
+    entry = app[REPLAYS].get(body.get("token")) if isinstance(body.get("token"), str) else None
+    if entry is None or entry["user"] != u["id"]:
+        return err("bad_token")
+    if not (isinstance(guess, list) and len(guess) == 3 and all(isinstance(g, str) for g in guess)
+            and len(set(guess)) == 3 and all(g in entry["ids"] for g in guess)):
+        return err("bad_request")
+    app[REPLAYS].pop(body["token"], None)  # одноразовый: повторно очки не начислить
+    points, exact = replay.score(guess, entry["podium"])
+    await app[DB].record_replay(u["id"], today_utc().isoformat(), entry["season"], entry["round"], points, exact)
+    items, fresh = await achievements.refresh(app[DB], u["id"])
+    return ok({"points": points, "exact": exact, "podium": [{"id": p, "name": entry["names"][p]} for p in entry["podium"]],
+               "new": fresh, "totals": await app[DB].replay_totals(u["id"])})
+
+
+async def wrapped_season(app):
+    """Сезон для итогов: текущий, если в нём уже есть гонки, иначе прошедший."""
+    schedule = await app[F1].get_schedule()
+    if not schedule:
+        return str(today_utc().year - 1)
+    season = int(schedule[0]["season"])
+    return str(season if schedule[0]["date"] <= today_utc().isoformat() else season - 1)
+
+
+async def wrapped_for(app, user_id):
+    season = await wrapped_season(app)
+    stats = await app[DB].wrapped_stats(user_id, season)
+    return wrapped.build(stats, await app[DB].quiz_totals(user_id), await app[DB].replay_totals(user_id), season)
+
+
+async def api_wrapped(request):
+    return ok(await wrapped_for(request.app, request["user"]["id"]))
+
+
+async def api_fun(request):
+    """Сводка для главной межсезонья: прогресс викторины и повторов."""
+    app, u = request.app, request["user"]
+    day = today_utc().isoformat()
+    answers = await app[DB].quiz_answers(u["id"], day)
+    return ok({"quiz_done": len(answers), "quiz_total": quiz.PER_DAY, "reward": quiz.REWARD,
+               "replay_left": replay.DAILY_PLAYS - await app[DB].replay_today(u["id"], day),
+               "totals": {"quiz": await app[DB].quiz_totals(u["id"]), "replay": await app[DB].replay_totals(u["id"])}})
+
+
 # ---------- предложения ----------
 async def api_feedback(request):
     """Предложение от пользователя: сохраняем в базу и пересылаем владельцу в Telegram."""
@@ -894,7 +1014,7 @@ async def api_league(request):
     app, u = request.app, request["user"]
     lid = request.match_info["id"]
     board = request.query.get("board", "coins")
-    if not ROUND_RE.match(lid) or board not in ("coins", "reaction"):
+    if not ROUND_RE.match(lid) or board not in ("coins", "reaction", "quiz"):
         return err("bad_request")
     lg = await app[DB].get_league(int(lid), u["id"])
     if lg is None:
@@ -916,7 +1036,7 @@ async def api_share(request):
         return err("unavailable", 503)
     body = await read_json(request)
     kind = body.get("kind")
-    if kind not in ("bet", "reaction", "profile"):
+    if kind not in ("bet", "reaction", "profile", "wrapped"):
         return err("bad_request")
     now = time.monotonic()
     last = app[SHARE_LAST]
@@ -939,6 +1059,10 @@ async def api_share(request):
         view = bet_view(bet, names)
         data.update(race=view["race"], kind=view["kind"], pick_name=view["pick_name"],
                     opponent_name=view["opponent_name"], odds=view["odds"], stake=view["stake"])
+    elif kind == "wrapped":
+        w = await wrapped_for(app, u["id"])
+        data.update(season=w["season"], bets_won=w["bets"]["won"], bets_settled=w["bets"]["settled"],
+                    win_rate=w["bets"]["win_rate"], net=w["bets"]["net"], quiz_correct=w["quiz"]["correct"], rank=w["rank"])
     else:
         items, _ = await achievements.refresh(db, u["id"])
         stats = await db.achievement_stats(u["id"])
@@ -959,7 +1083,7 @@ async def api_leaderboard(request):
     app, u = request.app, request["user"]
     scope = request.query.get("scope", "global")
     board = request.query.get("board", "coins")
-    if scope not in ("global", "friends") or board not in ("coins", "reaction"):
+    if scope not in ("global", "friends") or board not in ("coins", "reaction", "quiz"):
         return err("bad_request")
     ids = None
     if scope == "friends":
@@ -984,6 +1108,8 @@ def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, no
     app[REACTION_TOKENS] = {}
     app[SHARE_LAST] = {}
     app[WEATHER] = weather or WeatherClient()
+    app[REPLAYS] = {}
+    app[HISTORY_CACHE] = {}
     app[LIMIT_ANON] = RateLimiter(RATE_LIMIT_ANON, 60)
     app[LIMIT_READ] = RateLimiter(RATE_LIMIT_READ, 60)
     app[LIMIT_WRITE] = RateLimiter(RATE_LIMIT_WRITE, 60)
@@ -1036,6 +1162,13 @@ def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, no
     r.add_post("/api/leagues/{id}/leave", api_league_leave)
     r.add_post("/api/share", api_share)
     r.add_post("/api/feedback", api_feedback)
+    r.add_get("/api/quiz", api_quiz)
+    r.add_post("/api/quiz/answer", api_quiz_answer)
+    r.add_get("/api/history", api_history)
+    r.add_post("/api/replay/new", api_replay_new)
+    r.add_post("/api/replay/guess", api_replay_guess)
+    r.add_get("/api/wrapped", api_wrapped)
+    r.add_get("/api/fun", api_fun)
     r.add_get("/api/admin/stats", api_admin_stats)
     r.add_get("/api/admin/feedback", api_admin_feedback)
     r.add_post("/api/admin/feedback/{id}/read", api_admin_feedback_read)

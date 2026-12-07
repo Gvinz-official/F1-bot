@@ -77,6 +77,17 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS feedback(
         id {BIGID}, user_id BIGINT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS idx_feedback_user ON feedback(user_id, id)",
+    """CREATE TABLE IF NOT EXISTS quiz_days(
+        day TEXT PRIMARY KEY, data TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS quiz_answers(
+        user_id BIGINT NOT NULL, day TEXT NOT NULL, idx INTEGER NOT NULL, choice INTEGER NOT NULL,
+        correct INTEGER NOT NULL, reward INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, day, idx))""",
+    "CREATE INDEX IF NOT EXISTS idx_quiz_user ON quiz_answers(user_id, correct)",
+    """CREATE TABLE IF NOT EXISTS replay_plays(
+        id {BIGID}, user_id BIGINT NOT NULL, day TEXT NOT NULL, season TEXT NOT NULL, round INTEGER NOT NULL,
+        points INTEGER NOT NULL, exact INTEGER NOT NULL, created_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS idx_replay_user ON replay_plays(user_id, day)",
     """CREATE TABLE IF NOT EXISTS admin_log(
         id {BIGID}, admin_id BIGINT NOT NULL, action TEXT NOT NULL, target TEXT, detail TEXT, created_at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS achievements(
@@ -565,6 +576,70 @@ class _Store:
             c.run("INSERT INTO feedback(user_id,text,created_at) VALUES(?,?,?)", (user_id, text, _now()))
             return "ok", c.one("SELECT MAX(id) AS id FROM feedback WHERE user_id=?", (user_id,))["id"]
 
+    # ---------- викторина ----------
+    def quiz_day(self, day):
+        with self._db.tx() as c:
+            row = c.one("SELECT data FROM quiz_days WHERE day=?", (day,))
+            return row["data"] if row else None
+
+    def save_quiz_day(self, day, data):
+        """Первый записавший выигрывает: набор дня у всех один. -> сохранённый текст."""
+        with self._db.tx() as c:
+            c.run("INSERT INTO quiz_days(day,data) VALUES(?,?) ON CONFLICT DO NOTHING", (day, data))
+            return c.one("SELECT data FROM quiz_days WHERE day=?", (day,))["data"]
+
+    def quiz_answers(self, user_id, day):
+        with self._db.tx() as c:
+            return {r["idx"]: r for r in c.all(
+                "SELECT idx, choice, correct, reward FROM quiz_answers WHERE user_id=? AND day=?", (user_id, day))}
+
+    def record_quiz_answer(self, user_id, day, idx, choice, correct, reward):
+        """-> ('ok', coins) | ('duplicate', None). Монеты и ответ пишутся одной транзакцией."""
+        pay = reward if correct else 0
+        with self._db.tx() as c:
+            n = c.run("INSERT INTO quiz_answers(user_id,day,idx,choice,correct,reward,created_at) VALUES(?,?,?,?,?,?,?) "
+                      "ON CONFLICT DO NOTHING", (user_id, day, idx, choice, 1 if correct else 0, pay, _now()))
+            if n != 1:
+                return "duplicate", None
+            if pay:
+                c.run("UPDATE users SET coins=coins+? WHERE id=?", (pay, user_id))
+            return "ok", c.one("SELECT coins FROM users WHERE id=?", (user_id,))["coins"]
+
+    def quiz_totals(self, user_id):
+        with self._db.tx() as c:
+            r = c.one("SELECT COUNT(*) AS n, COALESCE(SUM(correct),0) AS ok FROM quiz_answers WHERE user_id=?", (user_id,))
+            return {"answered": r["n"], "correct": int(r["ok"])}
+
+    # ---------- повторы гонок ----------
+    def replay_today(self, user_id, day):
+        with self._db.tx() as c:
+            return c.one("SELECT COUNT(*) AS n FROM replay_plays WHERE user_id=? AND day=?", (user_id, day))["n"]
+
+    def record_replay(self, user_id, day, season, rnd, points, exact):
+        with self._db.tx() as c:
+            c.run("INSERT INTO replay_plays(user_id,day,season,round,points,exact,created_at) VALUES(?,?,?,?,?,?,?)",
+                  (user_id, day, str(season), int(rnd), points, exact, _now()))
+
+    def replay_totals(self, user_id):
+        with self._db.tx() as c:
+            r = c.one("SELECT COUNT(*) AS n, COALESCE(SUM(points),0) AS pts, COALESCE(MAX(exact),0) AS best "
+                      "FROM replay_plays WHERE user_id=?", (user_id,))
+            return {"plays": r["n"], "points": int(r["pts"]), "best_exact": int(r["best"])}
+
+    # ---------- итоги сезона ----------
+    def wrapped_stats(self, user_id, season):
+        with self._db.tx() as c:
+            u = c.one("SELECT * FROM users WHERE id=?", (user_id,))
+            if u is None:
+                return None
+            bets = c.all("SELECT kind, pick, stake, payout, status FROM bets WHERE user_id=? AND season=?", (user_id, str(season)))
+            return {"user": u, "bets": bets,
+                    "achievements": c.one("SELECT COUNT(*) AS n FROM achievements WHERE user_id=?", (user_id,))["n"],
+                    "pick": c.all("SELECT kind, pick, status, reward FROM season_picks WHERE user_id=? AND season=?",
+                                  (user_id, str(season))),
+                    "coins_rank": c.one("SELECT COUNT(*) AS n FROM users WHERE coins>? AND banned=0", (u["coins"],))["n"] + 1,
+                    "players": c.one("SELECT COUNT(*) AS n FROM users WHERE banned=0")["n"]}
+
     def place_season_pick(self, user_id, season, kind, pick, reward):
         """-> 'ok' | 'duplicate'"""
         with self._db.tx() as c:
@@ -611,6 +686,10 @@ class _Store:
                 "coins": u["coins"],
                 "friends": n("SELECT COUNT(*) AS n FROM friends WHERE a=?"),
                 "leagues": n("SELECT COUNT(*) AS n FROM league_members WHERE user_id=?"),
+                "quiz_correct": n("SELECT COUNT(*) AS n FROM quiz_answers WHERE user_id=? AND correct=1"),
+                "quiz_perfect": n("SELECT COUNT(*) AS n FROM (SELECT day FROM quiz_answers WHERE user_id=? "
+                                  "GROUP BY day HAVING SUM(correct)>=3) t"),
+                "replay_perfect": n("SELECT COUNT(*) AS n FROM replay_plays WHERE user_id=? AND exact>=3"),
             }
 
     def earned_achievements(self, user_id):
@@ -633,7 +712,25 @@ class _Store:
             return c.one("SELECT * FROM bets WHERE id=? AND user_id=?", (bet_id, user_id))
 
     # ---------- рейтинги ----------
+    def _quiz_board(self, ids, limit):
+        sql = ("SELECT u.id, u.name, u.username, COUNT(*) AS value FROM quiz_answers q JOIN users u ON u.id=q.user_id "
+               "WHERE q.correct=1 AND u.banned=0")
+        args = []
+        if ids is not None:
+            if not ids:
+                return []
+            sql += f" AND u.id IN ({','.join('?' * len(ids))})"
+            args += list(ids)
+        sql += " GROUP BY u.id, u.name, u.username ORDER BY value DESC, u.id LIMIT ?"
+        with self._db.tx() as c:
+            rows = c.all(sql, args + [limit])
+        for i, r in enumerate(rows, 1):
+            r["rank"] = i
+        return rows
+
     def leaderboard(self, board, ids=None, limit=20):
+        if board == "quiz":
+            return self._quiz_board(ids, limit)
         col, order, cond = (
             ("coins", "DESC", "1=1") if board == "coins"
             else ("best_reaction", "ASC", "best_reaction IS NOT NULL")
@@ -659,6 +756,14 @@ class _Store:
             u = c.one("SELECT coins, best_reaction FROM users WHERE id=?", (user_id,))
             if u is None:
                 return None
+            if board == "quiz":
+                mine = c.one("SELECT COUNT(*) AS n FROM quiz_answers WHERE user_id=? AND correct=1", (user_id,))["n"]
+                if not mine:
+                    return None
+                sql = ("SELECT COUNT(*) AS n FROM (SELECT user_id FROM quiz_answers WHERE correct=1"
+                       + (f" AND user_id IN ({','.join('?' * len(ids))})" if ids is not None else "")
+                       + " GROUP BY user_id HAVING COUNT(*) > ?) t")
+                return c.one(sql, [*(list(ids) if ids is not None else []), mine])["n"] + 1
             if board == "coins":
                 value, cmp, cond, col = u["coins"], ">", "1=1", "coins"
             else:

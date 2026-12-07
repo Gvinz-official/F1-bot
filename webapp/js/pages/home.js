@@ -108,7 +108,8 @@ PAGES.home = async function (rid) {
   }
 
   html += `<section><div class="list"><button class="row" data-act="open" data-page="games">
-    ${icon("game")}<span class="who"><b>${esc(t("games"))}</b><span>${esc(t("games_sub"))}</span></span>${icon("right", "chev")}</button></div></section>`;
+    ${icon("game")}<span class="who"><b>${esc(t("games"))}</b><span>${esc(t("games_sub"))}</span></span>${icon("right", "chev")}</button>
+    <button class="row" data-act="open" data-page="fun">${icon("game")}<span class="who"><b>${esc(t("fun_title"))}</b><span>${esc(t("fun_sub"))}</span></span>${icon("right", "chev")}</button></div></section>`;
 
   if (!setView(html, rid)) return;
   tick();
