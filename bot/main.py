@@ -112,9 +112,13 @@ async def main():
             except Exception as e:  # владелец мог не запускать бота: это не ошибка пользователя
                 log.warning("Не удалось написать владельцу %s: %s", admin_id, e)
 
+    async def send_user(user_id, text):
+        return await safe_send(bot, db, user_id, text)
+
     me = await bot.get_me()
     runner = web.AppRunner(create_app(config.BOT_TOKEN, db, f1, me.username or "", send_photo=send,
-                                      notify_admin=notify_admin if config.ADMIN_IDS else None))
+                                      notify_admin=notify_admin if config.ADMIN_IDS else None,
+                                      send_user=send_user if config.ADMIN_IDS else None))
     await runner.setup()
     await web.TCPSite(runner, config.WEB_HOST, config.WEB_PORT).start()
     log.info("Мини-приложение слушает http://%s:%s", config.WEB_HOST, config.WEB_PORT)

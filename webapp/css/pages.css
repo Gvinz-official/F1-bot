@@ -211,3 +211,44 @@
 .wr-big { font-family: var(--font-sport); font-style: italic; font-weight: 700; font-size: 64px; line-height: 1; word-break: break-word; }
 .wr-big.pos { color: var(--green); }
 .wr-big.neg { color: var(--red-hot); }
+
+/* ---------- админка ---------- */
+.adm-tabs { margin-bottom: var(--sp-md); }
+.adm-alert { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; margin-bottom: var(--sp-md); border: 1px solid var(--red); background: var(--red-soft); color: var(--text); border-radius: var(--r-card); font: inherit; text-align: left; cursor: pointer; }
+.adm-alert b { color: var(--red); }
+.adm-alert .chev { margin-left: auto; }
+.adm-bars { display: flex; align-items: flex-end; gap: 4px; height: 110px; }
+.adm-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; min-width: 0; }
+.adm-bar i { display: block; width: 100%; background: var(--red); border-radius: 3px 3px 0 0; min-height: 3px; }
+.adm-bar span { font-size: 10px; color: var(--muted); }
+.adm-langs { display: grid; gap: 10px; }
+.adm-langs > div { display: grid; grid-template-columns: 34px 1fr 40px; align-items: center; gap: 10px; }
+.adm-langs em { font-style: normal; text-align: right; color: var(--muted); }
+.adm-meter { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.adm-meter i { display: block; height: 100%; background: var(--red); border-radius: 4px; }
+.adm-cards { display: grid; gap: 10px; margin-top: var(--sp-md); }
+.adm-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px; }
+.adm-card header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.adm-card header span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.adm-card p { margin: 0 0 12px; white-space: pre-wrap; word-break: break-word; }
+.adm-card footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-search, .adm-row { display: flex; gap: 8px; margin-bottom: var(--sp-md); }
+.adm-row { margin: 12px 0 0; }
+.adm-row .btn { flex: 1; }
+.adm-users { display: grid; margin-top: var(--sp-md); }
+.adm-user { display: flex; align-items: center; gap: 10px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.adm-user > span:first-child { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.adm-user b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-user em { font-style: normal; font-size: 12px; color: var(--muted); }
+.adm-coins { font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-sheet { display: grid; gap: 8px; }
+.adm-balance { display: flex; align-items: baseline; gap: 8px; margin: 4px 0; }
+.adm-balance b { font-size: 34px; font-variant-numeric: tabular-nums; }
+.adm-balance span { color: var(--muted); }
+.adm-preview { white-space: pre-wrap; word-break: break-word; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface-2); max-height: 40vh; overflow: auto; }
+.adm-log { display: grid; }
+.adm-log > div { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.adm-log i { font-style: normal; font-size: 12px; color: var(--muted); }
+.adm-log span { grid-column: 1 / -1; color: var(--muted); font-size: 13px; word-break: break-word; }
+.adm-sheet textarea, #adm-bc { font-family: inherit; resize: vertical; }
+.adm-alert span { flex: 1; }

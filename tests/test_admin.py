@@ -50,6 +50,36 @@ async def test_admin_db():
     assert (await db.recent_admin_log())[0]["action"] == "grant"
 
 
+async def test_lists_and_broadcast():
+    from bot.services import broadcast
+    db = Database(":memory:")
+    for i, coins in ((1, 50), (2, 900), (3, 10)):
+        await db.upsert_user(i, f"U{i}", None, "en")
+        await db.grant_coins(i, coins - (await db.get_user(i))["coins"])
+    assert [u["id"] for u in await db.list_users("coins", 2)] == [2, 1]
+    assert len(await db.list_users("new", 15)) == 3 and len(await db.list_users("active", 15)) == 3
+    try:
+        await db.list_users("coins; DROP TABLE users")
+        raise AssertionError("сортировка только из белого списка")
+    except KeyError:
+        pass
+    series = await db.signups_series(14)
+    assert len(series) == 14 and series[-1]["n"] == 3 and sum(d["n"] for d in series) == 3
+    await db.set_banned(3, True)
+    got, notes = [], []
+
+    async def send(uid, text):
+        got.append(uid)
+        return uid != 2
+
+    async def report(note):
+        notes.append(note)
+    task = broadcast.start(send, db, 1, "hi", report, 0)
+    await task
+    assert got == [1, 2] and "доставлено 1, не доставлено 1" in notes[0]
+    assert (await db.recent_admin_log(1))[0]["action"] == "broadcast"
+
+
 async def test_migration():
     """Старая база без новых колонок обновляется при запуске и не теряет данные."""
     import os, sqlite3, tempfile
@@ -79,7 +109,12 @@ async def test_api():
     config.ADMIN_IDS = (100,)
     server.ADMIN_IDS = (100,)
     db = Database(":memory:")
-    client = TestClient(TestServer(server.create_app(TOKEN, db, object(), "bot")))
+    sent = []
+
+    async def send_user(uid, text):
+        sent.append((uid, text))
+        return uid != 666
+    client = TestClient(TestServer(server.create_app(TOKEN, db, object(), "bot", send_user=send_user)))
     await client.start_server()
     hdr = lambda uid: {"Authorization": "tma " + sign({"id": uid, "first_name": "X"})}
     try:
@@ -89,7 +124,8 @@ async def test_api():
         assert (await (await client.get("/api/me", headers=hdr(200))).json())["is_admin"] is False
         # чужие не попадают в админку ни на одном маршруте
         for method, path in (("get", "/api/admin/stats"), ("get", "/api/admin/feedback"), ("get", "/api/admin/user?q=1"),
-                             ("post", "/api/admin/grant"), ("post", "/api/admin/ban"), ("post", "/api/admin/feedback/1/read")):
+                             ("post", "/api/admin/grant"), ("post", "/api/admin/ban"), ("post", "/api/admin/feedback/1/read"), ("get", "/api/admin/users"), ("get", "/api/admin/log"),
+                             ("post", "/api/admin/feedback/1/reply"), ("post", "/api/admin/broadcast")):
             r = await getattr(client, method)(path, headers=hdr(200), **({"json": {}} if method == "post" else {}))
             assert r.status == 403, (path, r.status)
             assert (await getattr(client, method)(path, **({"json": {}} if method == "post" else {}))).status == 401
@@ -104,6 +140,28 @@ async def test_api():
         assert (await client.get("/api/me", headers=hdr(200))).status == 403, "заблокированный не входит"
         assert (await client.post("/api/admin/ban", json={"user_id": 200, "banned": False}, headers=hdr(100))).status == 200
         assert (await client.get("/api/me", headers=hdr(200))).status == 200
+        # новые вкладки
+        st = await (await client.get("/api/admin/stats", headers=hdr(100))).json()
+        assert len(st["signups"]) == 14
+        us = await client.get("/api/admin/users?sort=coins", headers=hdr(100))
+        assert us.status == 200 and len((await us.json())["items"]) == 2
+        assert (await client.get("/api/admin/users?sort=evil", headers=hdr(100))).status == 400
+        assert (await client.get("/api/admin/log", headers=hdr(100))).status == 200
+        assert (await client.post("/api/admin/feedback/9999/reply", json={"text": "hi"}, headers=hdr(100))).status == 404
+        assert (await client.post("/api/feedback", json={"text": "Добавьте карту трассы"}, headers=hdr(200))).status == 200
+        fid = (await (await client.get("/api/admin/feedback", headers=hdr(100))).json())["items"][0]["id"]
+        assert (await client.post(f"/api/admin/feedback/{fid}/reply", json={"text": ""}, headers=hdr(100))).status == 400
+        assert (await client.post(f"/api/admin/feedback/{fid}/reply", json={"text": "<b>Спасибо</b>"}, headers=hdr(100))).status == 200
+        assert sent[-1][0] == 200 and "&lt;b&gt;" in sent[-1][1], "ответ экранируется"
+        # рассылка: предпросмотр, тест себе, подтверждение
+        pv = await client.post("/api/admin/broadcast", json={"text": "Привет"}, headers=hdr(100))
+        assert pv.status == 200 and (await pv.json())["recipients"] == 2 and len(sent) == 1
+        ts = await client.post("/api/admin/broadcast", json={"text": "Привет", "test": True}, headers=hdr(100))
+        assert (await ts.json())["sent"] is True and sent[-1][0] == 100
+        assert (await client.post("/api/admin/broadcast", json={"text": "x" * 4000}, headers=hdr(100))).status == 400
+        assert (await client.post("/api/admin/broadcast", json={"text": "Привет", "confirm": "yes"}, headers=hdr(100))).status == 200
+        from bot.services import broadcast
+        await broadcast.wait_all()
         # настройки уведомлений
         assert (await client.post("/api/settings", json={"notif": {"results": False}}, headers=hdr(200))).status == 200
         assert (await (await client.get("/api/me", headers=hdr(200))).json())["notif"]["results"] is False
@@ -125,6 +183,7 @@ async def test_bot_commands():
 def main():
     asyncio.run(test_notif_and_ban()); print("notif and ban ok")
     asyncio.run(test_admin_db()); print("admin db ok")
+    asyncio.run(test_lists_and_broadcast()); print("lists and broadcast ok")
     asyncio.run(test_migration()); print("migration ok")
     asyncio.run(test_api()); print("api ok")
     print("ALL OK")

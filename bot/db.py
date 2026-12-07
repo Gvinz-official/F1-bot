@@ -298,6 +298,22 @@ class _Store:
                 "feedback": n("SELECT COUNT(*) AS n FROM feedback"),
             }
 
+    def signups_series(self, days=14):
+        """Новые пользователи по дням (UTC), от старых к новым, пропуски заполнены нулями."""
+        today = datetime.now(timezone.utc).date()
+        first = today - timedelta(days=days - 1)
+        with self._db.tx() as c:
+            rows = c.all("SELECT SUBSTR(created_at,1,10) AS d, COUNT(*) AS n FROM users WHERE created_at>=? GROUP BY d",
+                         (first.isoformat(),))
+        got = {r["d"]: r["n"] for r in rows}
+        return [{"day": (first + timedelta(days=i)).isoformat(), "n": got.get((first + timedelta(days=i)).isoformat(), 0)}
+                for i in range(days)]
+
+    def list_users(self, sort="new", limit=15):
+        order = {"new": "created_at DESC", "coins": "coins DESC", "active": "COALESCE(last_seen,'') DESC"}[sort]
+        with self._db.tx() as c:
+            return c.all(f"SELECT * FROM users ORDER BY {order}, id DESC LIMIT ?", (limit,))
+
     def find_user(self, query):
         """Пользователь по Telegram ID или @username."""
         q = str(query or "").strip().lstrip("@")

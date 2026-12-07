@@ -32,6 +32,7 @@ from bot.config import (
 )
 from bot.services import (
     achievements,
+    broadcast,
     compare,
     game,
     history,
@@ -68,6 +69,7 @@ LIMIT_ANON = web.AppKey("limit_anon", RateLimiter)
 LIMIT_READ = web.AppKey("limit_read", RateLimiter)
 LIMIT_WRITE = web.AppKey("limit_write", RateLimiter)
 NOTIFY_ADMIN = web.AppKey("notify_admin", object)
+SEND_USER = web.AppKey("send_user", object)
 SHARE_COOLDOWN = 8  # секунд между отправками карточек одному человеку
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
@@ -752,7 +754,67 @@ def user_view(u):
 
 @admin_only
 async def api_admin_stats(request):
-    return ok(await request.app[DB].stats())
+    db = request.app[DB]
+    data = await db.stats()
+    data["signups"] = await db.signups_series(14)
+    return ok(data)
+
+
+@admin_only
+async def api_admin_users(request):
+    sort = request.query.get("sort", "new")
+    if sort not in ("new", "coins", "active"):
+        return err("bad_request")
+    return ok({"items": [user_view(u) for u in await request.app[DB].list_users(sort, 15)]})
+
+
+@admin_only
+async def api_admin_log(request):
+    rows = await request.app[DB].recent_admin_log(30)
+    return ok({"items": [{"id": r["id"], "action": r["action"], "target": r["target"], "detail": r["detail"],
+                          "created_at": r["created_at"]} for r in rows]})
+
+
+@admin_only
+async def api_admin_reply(request):
+    app, admin = request.app, request["user"]
+    fid = request.match_info["id"]
+    body = await read_json(request)
+    text = body.get("text")
+    if not fid.isdigit() or not isinstance(text, str) or not 1 <= len(text.strip()) <= 1000:
+        return err("bad_request")
+    send = app.get(SEND_USER)
+    if send is None:
+        return err("unavailable", 503)
+    fb = await app[DB].get_feedback(fid)
+    if fb is None:
+        return err("not_found", 404)
+    if not await send(fb["user_id"], "💬 " + html.escape(text.strip())):
+        return err("undeliverable", 409)
+    await app[DB].set_feedback_status(fb["id"], "read")
+    await app[DB].log_admin(admin["id"], "reply", fb["user_id"], text.strip()[:200])
+    return ok()
+
+
+@admin_only
+async def api_admin_broadcast(request):
+    """confirm=false: только число получателей; test=true: отправить текст самому себе; confirm=true: рассылка всем."""
+    app, admin = request.app, request["user"]
+    body = await read_json(request)
+    text = body.get("text")
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= 3500:
+        return err("bad_request")
+    text = text.strip()
+    send = app.get(SEND_USER)
+    if send is None:
+        return err("unavailable", 503)
+    if body.get("test") is True:
+        return ok({"sent": bool(await send(admin["id"], text))})
+    n = len(await app[DB].notify_users())
+    if body.get("confirm") is not True:
+        return ok({"recipients": n})
+    broadcast.start(send, app[DB], admin["id"], text, None)
+    return ok({"started": True, "recipients": n})
 
 
 @admin_only
@@ -1099,7 +1161,7 @@ async def api_leaderboard(request):
     })
 
 
-def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, notify_admin=None):
+def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, notify_admin=None, send_user=None):
     app = web.Application(middlewares=[errors_mw, auth_mw], client_max_size=64 * 1024)
     app[TOKEN] = token
     app[DB] = db
@@ -1115,6 +1177,8 @@ def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, no
     app[LIMIT_WRITE] = RateLimiter(RATE_LIMIT_WRITE, 60)
     if notify_admin is not None:
         app[NOTIFY_ADMIN] = notify_admin
+    if send_user is not None:
+        app[SEND_USER] = send_user
     if send_photo is not None:
         app[SEND_PHOTO] = send_photo
     app.on_response_prepare.append(no_cache)
@@ -1172,6 +1236,10 @@ def create_app(token, db, f1, bot_username="", send_photo=None, weather=None, no
     r.add_get("/api/admin/stats", api_admin_stats)
     r.add_get("/api/admin/feedback", api_admin_feedback)
     r.add_post("/api/admin/feedback/{id}/read", api_admin_feedback_read)
+    r.add_get("/api/admin/users", api_admin_users)
+    r.add_get("/api/admin/log", api_admin_log)
+    r.add_post("/api/admin/feedback/{id}/reply", api_admin_reply)
+    r.add_post("/api/admin/broadcast", api_admin_broadcast)
     r.add_get("/api/admin/user", api_admin_user)
     r.add_post("/api/admin/grant", api_admin_grant)
     r.add_post("/api/admin/ban", api_admin_ban)
